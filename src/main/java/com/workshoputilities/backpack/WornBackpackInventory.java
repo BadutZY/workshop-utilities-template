@@ -1,14 +1,14 @@
 package com.workshoputilities.backpack;
 
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.inventory.Inventory;
-import net.minecraft.item.ItemStack;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.Container;
+import net.minecraft.world.item.ItemStack;
 
-/** Inventory satu slot yang membungkus slot Backpack milik pemain, dipakai oleh {@link WornBackpackSlot}. */
-public class WornBackpackInventory implements Inventory {
-	private final PlayerEntity player;
+/** Container satu slot yang membungkus slot Backpack milik pemain, dipakai oleh {@link WornBackpackSlot}. */
+public class WornBackpackInventory implements Container {
+	private final Player player;
 
-	public WornBackpackInventory(PlayerEntity player) {
+	public WornBackpackInventory(Player player) {
 		this.player = player;
 	}
 
@@ -17,7 +17,7 @@ public class WornBackpackInventory implements Inventory {
 	}
 
 	@Override
-	public int size() {
+	public int getContainerSize() {
 		return 1;
 	}
 
@@ -27,12 +27,12 @@ public class WornBackpackInventory implements Inventory {
 	}
 
 	@Override
-	public ItemStack getStack(int slot) {
+	public ItemStack getItem(int slot) {
 		return holder().workshop_utilities$getBackpackSlot();
 	}
 
 	@Override
-	public ItemStack removeStack(int slot, int amount) {
+	public ItemStack removeItem(int slot, int amount) {
 		ItemStack current = holder().workshop_utilities$getBackpackSlot();
 		if (current.isEmpty() || amount <= 0) {
 			return ItemStack.EMPTY;
@@ -43,34 +43,34 @@ public class WornBackpackInventory implements Inventory {
 	}
 
 	@Override
-	public ItemStack removeStack(int slot) {
+	public ItemStack removeItemNoUpdate(int slot) {
 		ItemStack current = holder().workshop_utilities$getBackpackSlot();
 		holder().workshop_utilities$setBackpackSlot(ItemStack.EMPTY);
 		return current;
 	}
 
 	@Override
-	public void setStack(int slot, ItemStack stack) {
+	public void setItem(int slot, ItemStack stack) {
 		holder().workshop_utilities$setBackpackSlot(stack);
 	}
 
 	@Override
-	public int getMaxCountPerStack() {
+	public int getMaxStackSize() {
 		return 1;
 	}
 
 	@Override
-	public void markDirty() {
+	public void setChanged() {
 		// Perubahan isi tas disinkronkan oleh BackpackScreenHandler; slot ini tidak perlu berbuat apa-apa.
 	}
 
 	@Override
-	public boolean canPlayerUse(PlayerEntity player) {
+	public boolean stillValid(Player player) {
 		return true;
 	}
 
 	@Override
-	public void clear() {
+	public void clearContent() {
 		holder().workshop_utilities$setBackpackSlot(ItemStack.EMPTY);
 	}
 }

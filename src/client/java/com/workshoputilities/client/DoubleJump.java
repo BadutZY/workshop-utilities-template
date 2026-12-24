@@ -2,12 +2,12 @@ package com.workshoputilities.client;
 
 import com.workshoputilities.ModEnchantments;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Double Jump (boots): setelah pemain melompat dari tanah, menekan tombol lompat sekali lagi (tombol harus dilepas
@@ -37,34 +37,34 @@ public final class DoubleJump {
 		ClientTickEvents.END_CLIENT_TICK.register(DoubleJump::tick);
 	}
 
-	private static void tick(MinecraftClient client) {
-		ClientPlayerEntity player = client.player;
-		if (player == null || client.world == null) {
+	private static void tick(Minecraft client) {
+		LocalPlayer player = client.player;
+		if (player == null || client.level == null) {
 			wasOnGround = true;
 			wasJumping = false;
 			canDoubleJump = false;
 			return;
 		}
-		boolean jumping = player.input.jumping;
-		boolean onGround = player.isOnGround();
+		boolean jumping = player.input.keyPresses.jump();
+		boolean onGround = player.onGround();
 
-		boolean grounded = onGround || player.isTouchingWater() || player.isInLava() || player.hasVehicle()
-				|| player.isClimbing() || player.isFallFlying() || player.isSpectator()
+		boolean grounded = onGround || player.isInWater() || player.isInLava() || player.isPassenger()
+				|| player.onClimbable() || player.isFallFlying() || player.isSpectator()
 				|| player.getAbilities().flying;
 		if (grounded) {
 			canDoubleJump = false;
-		} else if (wasOnGround && player.getVelocity().y > 0.0) {
+		} else if (wasOnGround && player.getDeltaMovement().y > 0.0) {
 			// Baru saja meninggalkan tanah dengan gerak naik = melompat. Lompatan ekstra baru bisa di tick berikutnya.
 			canDoubleJump = true;
 		} else if (canDoubleJump && jumping && !wasJumping
-				&& ModEnchantments.hasDoubleJump(player.getEquippedStack(EquipmentSlot.FEET))) {
+				&& ModEnchantments.hasDoubleJump(player.getItemBySlot(EquipmentSlot.FEET))) {
 			double velocity = JUMP_VELOCITY;
-			StatusEffectInstance boost = player.getStatusEffect(StatusEffects.JUMP_BOOST);
+			MobEffectInstance boost = player.getEffect(MobEffects.JUMP_BOOST);
 			if (boost != null) {
 				velocity += 0.1 * (boost.getAmplifier() + 1);
 			}
-			Vec3d current = player.getVelocity();
-			player.setVelocity(current.x, velocity, current.z);
+			Vec3 current = player.getDeltaMovement();
+			player.setDeltaMovement(current.x, velocity, current.z);
 			canDoubleJump = false;
 		}
 		wasOnGround = onGround;

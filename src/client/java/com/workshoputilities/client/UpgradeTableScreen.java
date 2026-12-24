@@ -3,11 +3,13 @@ package com.workshoputilities.client;
 import com.workshoputilities.WorkshopUtilitiesMod;
 import com.workshoputilities.screen.UpgradeTableScreenHandler;
 import com.workshoputilities.upgrade.UpgradeTableLogic;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 import java.util.List;
 
@@ -18,7 +20,7 @@ import java.util.List;
  */
 public class UpgradeTableScreen extends PanelHandledScreen<UpgradeTableScreenHandler> {
 	private static final Identifier TEXTURE =
-			Identifier.of(WorkshopUtilitiesMod.MOD_ID, "textures/gui/container/upgrade_table.png");
+			Identifier.fromNamespaceAndPath(WorkshopUtilitiesMod.MOD_ID, "textures/gui/container/upgrade_table.png");
 
 	/** Panah (22x15) dan tanda silang merah yang menutupinya (sprite di sisi kanan texture). */
 	private static final int ARROW_X = 101;
@@ -35,59 +37,59 @@ public class UpgradeTableScreen extends PanelHandledScreen<UpgradeTableScreenHan
 	private static final int STATUS_WRAP = 100;
 	private static final int STATUS_MAX_LINES = 3;
 
-	private static final int COLOR_ERROR = 0xB03030;
-	private static final int COLOR_HINT = 0x505050;
-	private static final int COLOR_OK = 0x3F9F3F;
+	private static final int COLOR_ERROR = 0xFFB03030;
+	private static final int COLOR_HINT = 0xFF505050;
+	private static final int COLOR_OK = 0xFF3F9F3F;
 
-	public UpgradeTableScreen(UpgradeTableScreenHandler handler, PlayerInventory inventory, Text title) {
+	public UpgradeTableScreen(UpgradeTableScreenHandler handler, Inventory inventory, Component title) {
 		super(handler, inventory, title);
 	}
 
 	private UpgradeTableLogic.Result evaluate() {
 		return UpgradeTableLogic.evaluate(
-				this.handler.getSlot(UpgradeTableScreenHandler.TARGET_SLOT).getStack(),
-				this.handler.getSlot(UpgradeTableScreenHandler.MATERIAL_SLOT).getStack(),
-				this.handler.getSlot(UpgradeTableScreenHandler.TOOL_SLOT).getStack());
+				this.menu.getSlot(UpgradeTableScreenHandler.TARGET_SLOT).getItem(),
+				this.menu.getSlot(UpgradeTableScreenHandler.MATERIAL_SLOT).getItem(),
+				this.menu.getSlot(UpgradeTableScreenHandler.TOOL_SLOT).getItem());
 	}
 
 	@Override
-	protected void drawBackground(DrawContext context, float delta, int mouseX, int mouseY) {
+	public void extractBackground(GuiGraphicsExtractor context) {
+		super.extractBackground(context);
 		// Panel samping (backpack / equipment) digambar lebih dulu; texture GUI di bawah menutup sambungannya.
 		drawPanels(context);
-		context.drawTexture(TEXTURE, this.x, this.y, 0, 0, this.backgroundWidth, this.backgroundHeight);
+		context.blit(GuiPipeline.TEXTURED, TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);
 
 		// Slot item dan bahan dibiarkan kosong polos (dipakai untuk tool/enchanted book maupun Backpack).
 		// Hanya slot Upgrade Tool yang diberi petunjuk: outline gelap saja, seperti ikon slot armor kosong vanilla.
-		if (this.handler.getSlot(UpgradeTableScreenHandler.TOOL_SLOT).getStack().isEmpty()) {
+		if (this.menu.getSlot(UpgradeTableScreenHandler.TOOL_SLOT).getItem().isEmpty()) {
 			GhostSlotIcon.drawOutline(context, GhostSlotIcon.UPGRADE_TOOL_OUTLINE,
-					this.x + UpgradeTableScreenHandler.TOOL_X, this.y + UpgradeTableScreenHandler.TOOL_Y);
+					this.leftPos + UpgradeTableScreenHandler.TOOL_X, this.topPos + UpgradeTableScreenHandler.TOOL_Y);
 		}
 
 		// Kombinasi tidak valid: tanda silang merah di atas panah (seperti anvil/smithing table vanilla).
 		if (evaluate().status().isError()) {
-			context.drawTexture(TEXTURE, this.x + ARROW_X, this.y + ARROW_Y, CROSS_U, CROSS_V, ARROW_W, ARROW_H);
+			context.blit(GuiPipeline.TEXTURED, TEXTURE, this.leftPos + ARROW_X, this.topPos + ARROW_Y, CROSS_U, CROSS_V, ARROW_W, ARROW_H, 256, 256);
 		}
 	}
 
 	@Override
-	protected void drawForeground(DrawContext context, int mouseX, int mouseY) {
-		super.drawForeground(context, mouseX, mouseY);
+	protected void extractLabels(GuiGraphicsExtractor context) {
+		super.extractLabels(context);
 		UpgradeTableLogic.Result result = evaluate();
 		int color = result.status().isError() ? COLOR_ERROR
 				: result.status() == UpgradeTableLogic.Status.OK ? COLOR_OK : COLOR_HINT;
-		List<OrderedText> lines = this.textRenderer.wrapLines(result.message(), STATUS_WRAP);
-		context.getMatrices().push();
-		context.getMatrices().translate(STATUS_X, STATUS_Y, 0.0F);
-		context.getMatrices().scale(STATUS_SCALE, STATUS_SCALE, 1.0F);
+		List<FormattedCharSequence> lines = this.font.split(result.message(), STATUS_WRAP);
+		context.pose().pushMatrix();
+		context.pose().translate(STATUS_X, STATUS_Y);
+		context.pose().scale(STATUS_SCALE, STATUS_SCALE);
 		for (int i = 0; i < lines.size() && i < STATUS_MAX_LINES; i++) {
-			context.drawText(this.textRenderer, lines.get(i), 0, i * 9, color, false);
+			context.text(this.font, lines.get(i), 0, i * 9, color, false);
 		}
-		context.getMatrices().pop();
+		context.pose().popMatrix();
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		super.render(context, mouseX, mouseY, delta);
-		this.drawMouseoverTooltip(context, mouseX, mouseY);
+	public void extractRenderState(GuiGraphicsExtractor context) {
+		super.extractRenderState(context);
 	}
 }

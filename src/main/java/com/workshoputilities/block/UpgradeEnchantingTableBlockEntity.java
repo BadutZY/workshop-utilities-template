@@ -1,12 +1,12 @@
 package com.workshoputilities.block;
 
 import com.workshoputilities.ModBlockEntities;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.block.entity.EnchantingTableBlockEntity;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.EnchantingTableBlockEntity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
 
 /**
  * Block entity untuk animasi buku melayang di atas Upgrade Enchanting Table.
@@ -21,10 +21,10 @@ public class UpgradeEnchantingTableBlockEntity extends BlockEntity {
     public UpgradeEnchantingTableBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.UPGRADE_ENCHANTING_TABLE, pos, state);
         // State vanilla dipakai karena konstruktor block entity vanilla memeriksa kecocokan block-nya.
-        this.book = new EnchantingTableBlockEntity(pos, Blocks.ENCHANTING_TABLE.getDefaultState());
+        this.book = new EnchantingTableBlockEntity(pos, Blocks.ENCHANTING_TABLE.defaultBlockState());
     }
 
-    public static void tick(World world, BlockPos pos, BlockState state, UpgradeEnchantingTableBlockEntity entity) {
-        EnchantingTableBlockEntity.tick(world, pos, state, entity.book);
+    public static void tick(Level world, BlockPos pos, BlockState state, UpgradeEnchantingTableBlockEntity entity) {
+        EnchantingTableBlockEntity.bookAnimationTick(world, pos, state, entity.book);
     }
 }

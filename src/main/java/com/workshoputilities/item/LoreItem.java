@@ -1,35 +1,36 @@
 package com.workshoputilities.item;
 
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.tooltip.TooltipType;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.world.item.component.TooltipDisplay;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.network.chat.Component;
 
-import java.util.List;
+import java.util.function.Consumer;
 
 /** Item biasa dengan satu baris keterangan abu-abu di tooltip, dan (opsional) kilau enchanted seperti enchanted book. */
 public class LoreItem extends Item {
 	private final String loreKey;
 	private final boolean glint;
 
-	public LoreItem(Settings settings, String loreKey) {
+	public LoreItem(Properties settings, String loreKey) {
 		this(settings, loreKey, false);
 	}
 
-	public LoreItem(Settings settings, String loreKey, boolean glint) {
+	public LoreItem(Properties settings, String loreKey, boolean glint) {
 		super(settings);
 		this.loreKey = loreKey;
 		this.glint = glint;
 	}
 
 	@Override
-	public boolean hasGlint(ItemStack stack) {
-		return this.glint || super.hasGlint(stack);
+	public boolean isFoil(ItemStack stack) {
+		return this.glint || super.isFoil(stack);
 	}
 
 	@Override
-	public void appendTooltip(ItemStack stack, Item.TooltipContext context, List<Text> tooltip, TooltipType type) {
-		tooltip.add(Text.translatable(this.loreKey).formatted(Formatting.GRAY));
+	public void appendHoverText(ItemStack stack, Item.TooltipContext context, TooltipDisplay displayComponent,
+			Consumer<Component> textConsumer, TooltipFlag type) {
+		textConsumer.accept(Component.translatable(this.loreKey).withColor(0xAAAAAA));
 	}
 }

@@ -1,12 +1,12 @@
 package com.workshoputilities;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.mob.EndermanEntity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.monster.Enderman;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.Box;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.phys.AABB;
 
 import java.util.List;
 
@@ -28,19 +28,19 @@ public final class EnderBlind {
 	}
 
 	private static void onServerTick(MinecraftServer server) {
-		if (server.getTicks() % INTERVAL_TICKS != 0) {
+		if (server.getTickCount() % INTERVAL_TICKS != 0) {
 			return;
 		}
-		for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-			if (player.isSpectator() || !ModEnchantments.hasEnderBlind(player.getEquippedStack(EquipmentSlot.HEAD))) {
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			if (player.isSpectator() || !ModEnchantments.hasEnderBlind(player.getItemBySlot(EquipmentSlot.HEAD))) {
 				continue;
 			}
-			ServerWorld world = player.getServerWorld();
-			Box area = player.getBoundingBox().expand(RANGE);
-			List<EndermanEntity> endermen = world.getEntitiesByClass(EndermanEntity.class, area,
-					enderman -> enderman.getTarget() == player || player.getUuid().equals(enderman.getAngryAt()));
-			for (EndermanEntity enderman : endermen) {
-				enderman.stopAnger();
+			ServerLevel world = ((ServerLevel) player.level());
+			AABB area = player.getBoundingBox().inflate(RANGE);
+			List<Enderman> endermen = world.getEntitiesOfClass(Enderman.class, area,
+					enderman -> enderman.getTarget() == player || player.getUUID().equals(enderman.getPersistentAngerTarget()));
+			for (Enderman enderman : endermen) {
+				enderman.stopBeingAngry();
 				enderman.setTarget(null);
 			}
 		}

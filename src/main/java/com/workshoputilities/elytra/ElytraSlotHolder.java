@@ -1,8 +1,8 @@
 package com.workshoputilities.elytra;
 
-import net.minecraft.item.ItemStack;
+import net.minecraft.world.item.ItemStack;
 
-/** Diterapkan ke PlayerEntity lewat mixin: pemain punya satu slot khusus Elytra di samping slot armor. */
+/** Diterapkan ke Player lewat mixin: pemain punya satu slot khusus Elytra di samping slot armor. */
 public interface ElytraSlotHolder {
 	/** Isi slot Elytra (bisa kosong). Jangan diubah langsung; pakai {@link #workshop_utilities$setElytraSlot}. */
 	ItemStack workshop_utilities$getElytraSlot();
@@ -13,7 +13,7 @@ public interface ElytraSlotHolder {
 	/** Menyinkronkan perubahan di tempat (mis. durability berkurang karena terbang) ke client. */
 	void workshop_utilities$syncElytraSlot();
 
-	static ElytraSlotHolder of(net.minecraft.entity.player.PlayerEntity player) {
+	static ElytraSlotHolder of(net.minecraft.world.entity.player.Player player) {
 		return (ElytraSlotHolder) (Object) player;
 	}
 }

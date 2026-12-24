@@ -4,20 +4,22 @@ import com.workshoputilities.ModAdvancements;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.minecraft.block.BedBlock;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.enums.BedPart;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.stat.Stats;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.world.GameRules;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.stats.Stats;
+import net.minecraft.network.chat.Component;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.clock.ClockTimeMarkers;
+import net.minecraft.world.level.gamerules.GameRules;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -48,19 +50,19 @@ public final class FloorSleep {
 	public static final int SLEEP_TICKS = 100;
 
 	/** Pasang / hapus blok tanpa memicu update tetangga (agar bed tidak pecah menjadi item). */
-	private static final int SILENT = Block.NOTIFY_LISTENERS | Block.FORCE_STATE;
+	private static final int SILENT = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
 	private static final Map<UUID, Session> SESSIONS = new ConcurrentHashMap<>();
 
 	private static final class Session {
-		final ServerWorld world;
+		final ServerLevel world;
 		final long target;
 		int age;
 		boolean begun;
 		final List<BlockPos> bedPositions = new ArrayList<>();
 		final List<BlockState> oldStates = new ArrayList<>();
 
-		Session(ServerWorld world, long target) {
+		Session(ServerLevel world, long target) {
 			this.world = world;
 			this.target = target;
 		}
@@ -78,8 +80,8 @@ public final class FloorSleep {
 			while (it.hasNext()) {
 				Map.Entry<UUID, Session> entry = it.next();
 				Session session = entry.getValue();
-				ServerPlayerEntity player = server.getPlayerManager().getPlayer(entry.getKey());
-				if (player == null || !player.isAlive() || player.isRemoved() || player.getServerWorld() != session.world) {
+				ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+				if (player == null || !player.isAlive() || player.isRemoved() || ((ServerLevel) player.level()) != session.world) {
 					restoreBlocks(session);
 					it.remove();
 					continue;
@@ -91,7 +93,7 @@ public final class FloorSleep {
 		});
 		// Keluar dari game saat tidur: bangunkan dulu (sebelum data pemain disimpan), lalu hapus bed.
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-			Session session = SESSIONS.remove(handler.player.getUuid());
+			Session session = SESSIONS.remove(handler.player.getUUID());
 			if (session != null) {
 				wake(handler.player);
 				restoreBlocks(session);
@@ -99,7 +101,7 @@ public final class FloorSleep {
 		});
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
 			for (Map.Entry<UUID, Session> entry : SESSIONS.entrySet()) {
-				ServerPlayerEntity player = server.getPlayerManager().getPlayer(entry.getKey());
+				ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
 				if (player != null) {
 					wake(player);
 				}
@@ -109,55 +111,55 @@ public final class FloorSleep {
 		});
 	}
 
-	public static boolean isSleeping(ServerPlayerEntity player) {
-		return SESSIONS.containsKey(player.getUuid());
+	public static boolean isSleeping(ServerPlayer player) {
+		return SESSIONS.containsKey(player.getUUID());
 	}
 
 	/** Mulai tidur di lantai; {@code targetTime} = waktu dunia pagi berikutnya (kelipatan 24000). */
-	public static void start(ServerPlayerEntity player, long targetTime) {
+	public static void start(ServerPlayer player, long targetTime) {
 		if (isSleeping(player)) {
 			return;
 		}
-		if (!player.isOnGround() || findSpot(player) == null) {
-			player.sendMessage(Text.translatable("message.workshop_utilities.sleep.no_space"), true);
+		if (!player.onGround() || findSpot(player) == null) {
+			player.sendOverlayMessage(Component.translatable("message.workshop_utilities.sleep.no_space"));
 			return;
 		}
-		SESSIONS.put(player.getUuid(), new Session(player.getServerWorld(), targetTime));
+		SESSIONS.put(player.getUUID(), new Session(((ServerLevel) player.level()), targetTime));
 	}
 
 	/** Cari arah bed (kaki di blok pemain, kepala di sebelahnya) yang muat. Null bila tidak ada tempat. */
-	private static Direction findSpot(ServerPlayerEntity player) {
-		ServerWorld world = player.getServerWorld();
-		BlockPos foot = player.getBlockPos();
-		Direction first = player.getHorizontalFacing();
-		Direction[] order = {first, first.rotateYClockwise(), first.rotateYCounterclockwise(), first.getOpposite()};
+	private static Direction findSpot(ServerPlayer player) {
+		ServerLevel world = ((ServerLevel) player.level());
+		BlockPos foot = player.blockPosition();
+		Direction first = player.getDirection();
+		Direction[] order = {first, first.getClockWise(), first.getCounterClockWise(), first.getOpposite()};
 		for (Direction dir : order) {
-			BlockPos head = foot.offset(dir);
+			BlockPos head = foot.relative(dir);
 			if (canHold(world, foot) && canHold(world, head)
-					&& world.getBlockState(head.down()).isSideSolidFullSquare(world, head.down(), Direction.UP)) {
+					&& world.getBlockState(head.below()).isFaceSturdy(world, head.below(), Direction.UP)) {
 				return dir;
 			}
 		}
 		return null;
 	}
 
-	private static boolean canHold(ServerWorld world, BlockPos pos) {
+	private static boolean canHold(ServerLevel world, BlockPos pos) {
 		BlockState state = world.getBlockState(pos);
-		BlockState above = world.getBlockState(pos.up());
-		return (state.isAir() || state.isReplaceable()) && state.getFluidState().isEmpty()
-				&& above.getCollisionShape(world, pos.up()).isEmpty() && above.getFluidState().isEmpty();
+		BlockState above = world.getBlockState(pos.above());
+		return (state.isAir() || state.canBeReplaced()) && state.getFluidState().isEmpty()
+				&& above.getCollisionShape(world, pos.above()).isEmpty() && above.getFluidState().isEmpty();
 	}
 
 	/** @return false bila sesi selesai / dibatalkan. */
-	private static boolean tick(ServerPlayerEntity player, Session session) {
-		ServerWorld world = session.world;
+	private static boolean tick(ServerPlayer player, Session session) {
+		ServerLevel world = session.world;
 		session.age++;
 
 		if (!session.begun) {
 			if (session.age == 1) {
 				// Layar tas ditutup dulu agar kamera tidur dan tombol Leave Bed bisa tampil.
-				if (player.currentScreenHandler != player.playerScreenHandler) {
-					player.closeHandledScreen();
+				if (player.containerMenu != player.inventoryMenu) {
+					player.closeContainer();
 				}
 				return true;
 			}
@@ -165,7 +167,7 @@ public final class FloorSleep {
 				return true;
 			}
 			if (!begin(player, session)) {
-				player.sendMessage(Text.translatable("message.workshop_utilities.sleep.no_space"), true);
+				player.sendOverlayMessage(Component.translatable("message.workshop_utilities.sleep.no_space"));
 				return false;
 			}
 			return true;
@@ -174,17 +176,19 @@ public final class FloorSleep {
 		int sleepAge = session.age - BEGIN_AGE;
 
 		// Pemain bangun sendiri (Leave Bed, terluka, dll): berhenti, malam tidak dilewati.
-		if (!player.isSleeping() || !world.getGameRules().getBoolean(GameRules.DO_DAYLIGHT_CYCLE)) {
+		if (!player.isSleeping() || !world.getGameRules().get(GameRules.ADVANCE_TIME)) {
 			wake(player);
 			restoreBlocks(session);
-			player.sendMessage(Text.translatable("message.workshop_utilities.sleep.interrupted"), true);
+			player.sendOverlayMessage(Component.translatable("message.workshop_utilities.sleep.interrupted"));
 			return false;
 		}
 
 		// Sama seperti tidur di bed biasa: layar menggelap selama 100 tick, lalu waktu langsung pagi dan pemain bangun.
 		if (sleepAge >= SLEEP_TICKS) {
-			long next = world.getTimeOfDay() + 24000L;
-			world.setTimeOfDay(next - next % 24000L);
+			// 26.1: waktu tidak lagi diatur lewat setTimeOfDay, tetapi lewat world clock dan time marker bawaan
+			// (sama seperti vanilla saat semua pemain bangun dari tidur).
+			world.dimensionType().defaultClock().ifPresent(clock ->
+					world.getServer().clockManager().moveToTimeMarker(clock, ClockTimeMarkers.WAKE_UP_FROM_SLEEP));
 			finish(player, session);
 			return false;
 		}
@@ -192,49 +196,49 @@ public final class FloorSleep {
 	}
 
 	/** Pasang bed sementara dan tidurkan pemain lewat jalur tidur vanilla. */
-	private static boolean begin(ServerPlayerEntity player, Session session) {
-		ServerWorld world = session.world;
+	private static boolean begin(ServerPlayer player, Session session) {
+		ServerLevel world = session.world;
 		Direction dir = findSpot(player);
 		if (dir == null) {
 			return false;
 		}
-		BlockPos foot = player.getBlockPos();
-		BlockPos head = foot.offset(dir);
+		BlockPos foot = player.blockPosition();
+		BlockPos head = foot.relative(dir);
 		session.bedPositions.add(foot);
 		session.bedPositions.add(head);
 		session.oldStates.add(world.getBlockState(foot));
 		session.oldStates.add(world.getBlockState(head));
 
-		BlockState bed = Blocks.RED_BED.getDefaultState().with(BedBlock.FACING, dir);
-		world.setBlockState(foot, bed.with(BedBlock.PART, BedPart.FOOT), SILENT);
-		world.setBlockState(head, bed.with(BedBlock.PART, BedPart.HEAD), SILENT);
+		BlockState bed = Blocks.BED.pick(DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING, dir);
+		world.setBlock(foot, bed.setValue(BedBlock.PART, BedPart.FOOT), SILENT);
+		world.setBlock(head, bed.setValue(BedBlock.PART, BedPart.HEAD), SILENT);
 		session.begun = true;
 
-		if (player.hasVehicle()) {
+		if (player.isPassenger()) {
 			player.stopRiding();
 		}
-		player.sleep(head);
-		player.networkHandler.requestTeleport(player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch());
-		world.playSound(null, head, SoundEvents.BLOCK_WOOL_PLACE, SoundCategory.PLAYERS, 1.0F, 0.8F);
+		player.startSleeping(head);
+		player.connection.teleport(player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot());
+		world.playSound(null, head, SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.PLAYERS, 1.0F, 0.8F);
 		return true;
 	}
 
-	private static void finish(ServerPlayerEntity player, Session session) {
-		ServerWorld world = session.world;
-		if (world.getGameRules().getBoolean(GameRules.DO_WEATHER_CYCLE)) {
-			world.setWeather(0, 0, false, false);
+	private static void finish(ServerPlayer player, Session session) {
+		ServerLevel world = session.world;
+		if (world.getGameRules().get(GameRules.ADVANCE_WEATHER)) {
+			world.getServer().setWeatherParameters(0, 0, false, false);
 		}
 		// Tidur membuat Phantom tidak muncul (hitung mundur insomnia diulang), seperti tidur di bed.
-		player.getStatHandler().setStat(player, Stats.CUSTOM.getOrCreateStat(Stats.TIME_SINCE_REST), 0);
+		player.getStats().setValue(player, Stats.CUSTOM.get(Stats.TIME_SINCE_REST), 0);
 		wake(player);
 		restoreBlocks(session);
 		ModAdvancements.grant(player, "sleep_anywhere");
-		player.sendMessage(Text.translatable("message.workshop_utilities.sleep.done"), true);
+		player.sendOverlayMessage(Component.translatable("message.workshop_utilities.sleep.done"));
 	}
 
-	private static void wake(ServerPlayerEntity player) {
+	private static void wake(ServerPlayer player) {
 		if (player.isSleeping()) {
-			player.wakeUp(false, true);
+			player.stopSleepInBed(false, true);
 		}
 	}
 
@@ -243,7 +247,7 @@ public final class FloorSleep {
 		for (int i = 0; i < session.bedPositions.size(); i++) {
 			BlockPos pos = session.bedPositions.get(i);
 			if (session.world.getBlockState(pos).getBlock() instanceof BedBlock) {
-				session.world.setBlockState(pos, session.oldStates.get(i), SILENT);
+				session.world.setBlock(pos, session.oldStates.get(i), SILENT);
 			}
 		}
 		session.bedPositions.clear();

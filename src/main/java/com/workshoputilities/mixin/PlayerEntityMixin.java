@@ -1,23 +1,25 @@
 package com.workshoputilities.mixin;
 
+import net.minecraft.util.Prediction;
 import com.workshoputilities.UnlimitedScope;
 import com.workshoputilities.elytra.ElytraContext;
 import com.workshoputilities.elytra.ElytraSlotData;
 import com.workshoputilities.elytra.ElytraSlotHolder;
-import net.minecraft.component.EnchantmentEffectComponentTypes;
-import net.minecraft.enchantment.EnchantmentHelper;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.data.DataTracker;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ElytraItem;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Hand;
-import net.minecraft.world.GameRules;
+import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.gamerules.GameRules;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -30,43 +32,43 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * 2) Elytra Slot: penyimpanan (data tersinkron + NBT), drop saat mati, dan getEquippedStack(CHEST) yang
  * mempertimbangkan slot Elytra selama pengecekan terbang / render elytra.
  */
-@Mixin(PlayerEntity.class)
+@Mixin(Player.class)
 public abstract class PlayerEntityMixin implements ElytraSlotHolder {
 	private int workshop_utilities$lastElytraDamage = -1;
 
-	@Inject(method = "interact", at = @At("HEAD"))
-	private void workshop_utilities$interactEnter(Entity entity, Hand hand, CallbackInfoReturnable<ActionResult> cir) {
+	@Inject(method = "interactOn", at = @At("HEAD"))
+	private void workshop_utilities$interactEnter(Entity entity, InteractionHand hand, Vec3 location, CallbackInfoReturnable<InteractionResult> cir) {
 		UnlimitedScope.enter();
 	}
 
-	@Inject(method = "interact", at = @At("RETURN"))
-	private void workshop_utilities$interactExit(Entity entity, Hand hand, CallbackInfoReturnable<ActionResult> cir) {
+	@Inject(method = "interactOn", at = @At("RETURN"))
+	private void workshop_utilities$interactExit(Entity entity, InteractionHand hand, Vec3 location, CallbackInfoReturnable<InteractionResult> cir) {
 		UnlimitedScope.exit();
 	}
 
 	// ---- Elytra Slot ----
 
-	/** Mendaftarkan data slot Elytra tepat setelah static initializer PlayerEntity selesai (lihat ElytraSlotData). */
+	/** Mendaftarkan data slot Elytra tepat setelah static initializer Player selesai (lihat ElytraSlotData). */
 	@Inject(method = "<clinit>", at = @At("TAIL"))
 	private static void workshop_utilities$registerElytraData(CallbackInfo ci) {
 		ElytraSlotData.register();
 	}
 
-	@Inject(method = "initDataTracker", at = @At("TAIL"))
-	private void workshop_utilities$initElytraData(DataTracker.Builder builder, CallbackInfo ci) {
-		builder.add(ElytraSlotData.ELYTRA, ItemStack.EMPTY);
+	@Inject(method = "defineSynchedData", at = @At("TAIL"))
+	private void workshop_utilities$initElytraData(SynchedEntityData.Builder builder, CallbackInfo ci) {
+		builder.define(ElytraSlotData.ELYTRA, ItemStack.EMPTY);
 	}
 
 	@Override
 	public ItemStack workshop_utilities$getElytraSlot() {
-		return ((PlayerEntity) (Object) this).getDataTracker().get(ElytraSlotData.ELYTRA);
+		return ((Player) (Object) this).getEntityData().get(ElytraSlotData.ELYTRA);
 	}
 
 	@Override
 	public void workshop_utilities$setElytraSlot(ItemStack stack) {
 		ItemStack copy = stack.isEmpty() ? ItemStack.EMPTY : stack.copy();
-		workshop_utilities$lastElytraDamage = copy.isEmpty() ? -1 : copy.getDamage();
-		((PlayerEntity) (Object) this).getDataTracker().set(ElytraSlotData.ELYTRA, copy);
+		workshop_utilities$lastElytraDamage = copy.isEmpty() ? -1 : copy.getDamageValue();
+		((Player) (Object) this).getEntityData().set(ElytraSlotData.ELYTRA, copy);
 	}
 
 	@Override
@@ -77,38 +79,35 @@ public abstract class PlayerEntityMixin implements ElytraSlotHolder {
 			if (current != ItemStack.EMPTY) {
 				workshop_utilities$setElytraSlot(ItemStack.EMPTY);
 			}
-		} else if (current.getDamage() != workshop_utilities$lastElytraDamage) {
+		} else if (current.getDamageValue() != workshop_utilities$lastElytraDamage) {
 			workshop_utilities$setElytraSlot(current);
 		}
 	}
 
-	@Inject(method = "writeCustomDataToNbt", at = @At("TAIL"))
-	private void workshop_utilities$writeElytra(NbtCompound nbt, CallbackInfo ci) {
+	@Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
+	private void workshop_utilities$writeElytra(ValueOutput view, CallbackInfo ci) {
 		ItemStack stack = workshop_utilities$getElytraSlot();
 		if (!stack.isEmpty()) {
-			nbt.put("UncraftElytraSlot", stack.encode(((PlayerEntity) (Object) this).getRegistryManager()));
+			view.store("UncraftElytraSlot", ItemStack.CODEC, stack);
 		}
 	}
 
-	@Inject(method = "readCustomDataFromNbt", at = @At("TAIL"))
-	private void workshop_utilities$readElytra(NbtCompound nbt, CallbackInfo ci) {
-		if (nbt.contains("UncraftElytraSlot", NbtElement.COMPOUND_TYPE)) {
-			ItemStack.fromNbt(((PlayerEntity) (Object) this).getRegistryManager(), nbt.get("UncraftElytraSlot"))
-					.ifPresent(this::workshop_utilities$setElytraSlot);
-		}
+	@Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
+	private void workshop_utilities$readElytra(ValueInput view, CallbackInfo ci) {
+		view.read("UncraftElytraSlot", ItemStack.CODEC).ifPresent(this::workshop_utilities$setElytraSlot);
 	}
 
 	/** Mati tanpa keepInventory: elytra di slot khusus ikut jatuh (kecuali terkena Curse of Vanishing). */
-	@Inject(method = "dropInventory", at = @At("TAIL"))
+	@Inject(method = "dropEquipment", at = @At("TAIL"))
 	private void workshop_utilities$dropElytra(CallbackInfo ci) {
-		PlayerEntity self = (PlayerEntity) (Object) this;
-		if (self.getWorld().isClient || self.getWorld().getGameRules().getBoolean(GameRules.KEEP_INVENTORY)) {
+		Player self = (Player) (Object) this;
+		if (!(self.level() instanceof ServerLevel serverWorld) || serverWorld.getGameRules().get(GameRules.KEEP_INVENTORY)) {
 			return;
 		}
 		ItemStack stack = workshop_utilities$getElytraSlot();
 		if (!stack.isEmpty()) {
-			if (!EnchantmentHelper.hasAnyEnchantmentsWith(stack, EnchantmentEffectComponentTypes.PREVENT_EQUIPMENT_DROP)) {
-				self.dropItem(stack.copy(), true, false);
+			if (!EnchantmentHelper.has(stack, EnchantmentEffectComponents.PREVENT_EQUIPMENT_DROP)) {
+				self.drop(stack.copy(), true, Prediction.SERVER_ONLY);
 			}
 			workshop_utilities$setElytraSlot(ItemStack.EMPTY);
 		}
@@ -116,24 +115,18 @@ public abstract class PlayerEntityMixin implements ElytraSlotHolder {
 
 	/**
 	 * Selama pengecekan terbang atau render elytra, slot dada "melihat" Elytra dari slot khusus bila ada.
-	 * Terbang: dipilih elytra yang masih layak pakai (dada diutamakan). Render: elytra apa pun yang terpasang.
+	 * Sejak 1.21.5 equipment pemain disimpan di EntityEquipment (bukan lagi array armor di Inventory), sehingga
+	 * getEquippedStack tidak lagi pasti di-override di Player. Karena itu hook yang sama juga dipasang di
+	 * LivingEntityMixin (require = 0 di kedua tempat; hasilnya idempotent bila keduanya berjalan).
 	 */
-	@Inject(method = "getEquippedStack", at = @At("RETURN"), cancellable = true)
+	@Inject(method = "getItemBySlot", at = @At("RETURN"), cancellable = true, require = 0)
 	private void workshop_utilities$elytraSlotAsChest(EquipmentSlot slot, CallbackInfoReturnable<ItemStack> cir) {
-		if (slot != EquipmentSlot.CHEST || (!ElytraContext.isGlide() && !ElytraContext.isRender())) {
+		if (slot != EquipmentSlot.CHEST) {
 			return;
 		}
-		ItemStack extra = workshop_utilities$getElytraSlot();
-		if (extra.isEmpty() || !extra.isOf(Items.ELYTRA)) {
-			return;
-		}
-		ItemStack chest = cir.getReturnValue();
-		if (ElytraContext.isGlide()) {
-			if (!(chest.isOf(Items.ELYTRA) && ElytraItem.isUsable(chest)) && ElytraItem.isUsable(extra)) {
-				cir.setReturnValue(extra);
-			}
-		} else if (!chest.isOf(Items.ELYTRA)) {
-			cir.setReturnValue(extra);
+		ItemStack replaced = ElytraContext.resolveChest((Player) (Object) this, cir.getReturnValue());
+		if (replaced != cir.getReturnValue()) {
+			cir.setReturnValue(replaced);
 		}
 	}
 }

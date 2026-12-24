@@ -1,15 +1,15 @@
 package com.workshoputilities.mixin;
 
 import com.workshoputilities.ModEnchantments;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.registry.tag.TagKey;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.event.GameEvent;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.Holder;
+import net.minecraft.tags.TagKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.gameevent.GameEvent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -21,17 +21,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * dikirim ke listener. Akibatnya sculk sensor, calibrated sculk sensor, sculk shrieker, dan Warden tidak mendeteksinya sama sekali.
  * Game event non-getaran (misalnya yang dipakai Allay atau sculk catalyst) tidak disentuh.
  */
-@Mixin(ServerWorld.class)
+@Mixin(ServerLevel.class)
 public abstract class ServerWorldMixin {
 	private static final TagKey<GameEvent> VIBRATIONS =
-			TagKey.of(RegistryKeys.GAME_EVENT, Identifier.of("minecraft", "vibrations"));
+			TagKey.create(Registries.GAME_EVENT, Identifier.fromNamespaceAndPath("minecraft", "vibrations"));
 
-	@Inject(method = "emitGameEvent(Lnet/minecraft/registry/entry/RegistryEntry;Lnet/minecraft/util/math/Vec3d;Lnet/minecraft/world/event/GameEvent$Emitter;)V",
+	@Inject(method = "gameEvent(Lnet/minecraft/core/Holder;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/level/gameevent/GameEvent$Context;)V",
 			at = @At("HEAD"), cancellable = true)
-	private void workshop_utilities$silentStep(RegistryEntry<GameEvent> event, Vec3d emitterPos, GameEvent.Emitter emitter,
+	private void workshop_utilities$silentStep(Holder<GameEvent> event, Vec3 emitterPos, GameEvent.Context emitter,
 			CallbackInfo ci) {
 		Entity source = emitter.sourceEntity();
-		if (source instanceof LivingEntity living && event.isIn(VIBRATIONS) && ModEnchantments.isSilentStepping(living)) {
+		if (source instanceof LivingEntity living && event.is(VIBRATIONS) && ModEnchantments.isSilentStepping(living)) {
 			ci.cancel();
 		}
 	}

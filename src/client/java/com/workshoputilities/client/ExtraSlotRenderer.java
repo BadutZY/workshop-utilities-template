@@ -5,14 +5,15 @@ import com.workshoputilities.backpack.BackpackSlotHolder;
 import com.workshoputilities.backpack.WornBackpackSlot;
 import com.workshoputilities.elytra.ElytraSlot;
 import com.workshoputilities.elytra.ElytraSlotHolder;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.resources.Identifier;
 
 /**
  * Menggambar bingkai slot Backpack dan slot Elytra (gaya slot vanilla) dan ikon pudar saat slot kosong.
- * Dipakai oleh layar inventory survival dan tab Survival Inventory di layar Creative.
+ * Dipakai oleh layar inventory survival dan tab Survival Container di layar Creative.
  */
 public final class ExtraSlotRenderer {
 	private static final Identifier ELYTRA_FRAME = texture("elytra_slot");
@@ -24,12 +25,12 @@ public final class ExtraSlotRenderer {
 	}
 
 	private static Identifier texture(String name) {
-		return Identifier.of(WorkshopUtilitiesMod.MOD_ID, "textures/gui/" + name + ".png");
+		return Identifier.fromNamespaceAndPath(WorkshopUtilitiesMod.MOD_ID, "textures/gui/" + name + ".png");
 	}
 
 	/** (panelX, panelY) = pojok kiri atas panel layar; creative = true bila di layar Creative. */
-	public static void drawAll(DrawContext context, int panelX, int panelY, boolean creative) {
-		ClientPlayerEntity player = MinecraftClient.getInstance().player;
+	public static void drawAll(GuiGraphicsExtractor context, int panelX, int panelY, boolean creative) {
+		LocalPlayer player = Minecraft.getInstance().player;
 		boolean backpackEmpty = player == null || BackpackSlotHolder.of(player).workshop_utilities$getBackpackSlot().isEmpty();
 		boolean elytraEmpty = player == null || ElytraSlotHolder.of(player).workshop_utilities$getElytraSlot().isEmpty();
 		draw(context, BACKPACK_FRAME, BACKPACK_ICON, backpackEmpty,
@@ -41,10 +42,10 @@ public final class ExtraSlotRenderer {
 	}
 
 	/** (x, y) = posisi item 16x16 di layar; bingkai 18x18 digambar mengelilinginya. */
-	private static void draw(DrawContext context, Identifier frame, Identifier icon, boolean empty, int x, int y) {
-		context.drawTexture(frame, x - 1, y - 1, 0.0F, 0.0F, 18, 18, 18, 18);
+	private static void draw(GuiGraphicsExtractor context, Identifier frame, Identifier icon, boolean empty, int x, int y) {
+		context.blit(GuiPipeline.TEXTURED, frame, x - 1, y - 1, 0.0F, 0.0F, 18, 18, 18, 18);
 		if (empty) {
-			context.drawTexture(icon, x, y, 0.0F, 0.0F, 16, 16, 16, 16);
+			context.blit(GuiPipeline.TEXTURED, icon, x, y, 0.0F, 0.0F, 16, 16, 16, 16);
 		}
 	}
 }

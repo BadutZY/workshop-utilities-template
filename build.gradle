@@ -1,5 +1,5 @@
 plugins {
-	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
 	id 'maven-publish'
 }
 
@@ -41,25 +41,50 @@ sourceSets.client.compileClasspath += sourceSets.main.compileClasspath
 
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
-	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
 	// ---- OPTIONAL integration: Roughly Enough Items (REI) and Just Enough Items (JEI) ----
-	// modCompileOnly = used at compile time only. Neither is bundled in the mod jar and neither is required at
+	// compileOnly = used at compile time only. Neither is bundled in the mod jar and neither is required at
 	// runtime; the plugins only load if the player actually installs REI/JEI (see the entrypoints in fabric.mod.json).
-	modCompileOnly "me.shedaniel:RoughlyEnoughItems-api-fabric:${project.rei_version}"
-	// Use the full JEI jar (intermediary-named, so Loom can remap it to Yarn, and it already contains the mezz.jei.api package).
-	// Do not use the "-common-api" / "-fabric-api" artifacts: they use Mojang names and do not match Yarn.
-	modCompileOnly "mezz.jei:jei-${project.jei_mc_version}-fabric:${project.jei_version}"
+	// Sejak Minecraft 26.1 (berlaku juga di 26.2, 26.3 dan 26.4) game tidak lagi di-obfuscate, jadi dependency mod memakai konfigurasi Gradle biasa
+	// (compileOnly / localRuntime), bukan lagi mod* yang di-remap.
 
-	// To try the integration live in runClient, run Gradle with -PtestRei=true or -PtestJei=true
-	// (pick one; JEI for 1.21.1 needs Minecraft 1.21.1, so change minecraft_version/yarn_mappings first if needed).
-	if (project.hasProperty('testRei')) {
-		modLocalRuntime "me.shedaniel:RoughlyEnoughItems-fabric:${project.rei_version}"
+	// REI untuk compile (tidak ikut di-bundle ke jar mod).
+	compileOnly("me.shedaniel:RoughlyEnoughItems-api-fabric:${project.rei_version}") {
+		exclude group: 'net.fabricmc.fabric-api'
+		exclude group: 'net.fabricmc', module: 'fabric-loader'
 	}
-	if (project.hasProperty('testJei')) {
-		modLocalRuntime "mezz.jei:jei-${project.jei_mc_version}-fabric:${project.jei_version}"
+
+	// Library yang dipakai API REI (me.shedaniel.math.Point/Rectangle dan dev.architectury.fluid.FluidStack).
+	// Di REI 26.2/26.3 (API REI untuk 26.4 belum rilis, jadi dikompilasi terhadap API 26.3) keduanya tidak ikut sebagai dependency compile, jadi dideklarasikan sendiri.
+	compileOnly "me.shedaniel.cloth:basic-math:0.6.1"
+	compileOnly("dev.architectury:architectury-fabric:22.0.5") {
+		exclude group: 'net.fabricmc.fabric-api'
+		exclude group: 'net.fabricmc', module: 'fabric-loader'
+	}
+
+	// JEI untuk compile (tidak ikut di-bundle ke jar mod). Hanya API; plugin JEI di mod ini baru dimuat bila pemain memasang JEI.
+	compileOnly("mezz.jei:jei-${project.jei_minecraft_version}-fabric-api:${project.jei_version}") {
+		exclude group: 'net.fabricmc.fabric-api'
+		exclude group: 'net.fabricmc', module: 'fabric-loader'
+	}
+
+	// Di runClient hanya SATU penampil resep yang dijalankan supaya daftar item REI dan JEI tidak saling menimpa:
+	//   ./gradlew runClient               -> JEI (REI belum punya build 26.4, jadi JEI jadi default)
+	//   ./gradlew runClient -Prei=true    -> REI (hanya bila sudah ada build REI untuk 26.4; sesuaikan rei_version)
+	//   ./gradlew runClient -PnoJei=true  -> tanpa REI dan tanpa JEI
+	if (project.hasProperty('rei')) {
+		localRuntime("me.shedaniel:RoughlyEnoughItems-fabric:${project.rei_version}") {
+			exclude group: 'net.fabricmc.fabric-api'
+			exclude group: 'net.fabricmc', module: 'fabric-loader'
+		}
+	} else if (!project.hasProperty('noJei')) {
+		localRuntime("mezz.jei:jei-${project.jei_minecraft_version}-fabric:${project.jei_version}") {
+			// Jangan bawa Fabric API / Loader transitif milik JEI.
+			exclude group: 'net.fabricmc.fabric-api'
+			exclude group: 'net.fabricmc', module: 'fabric-loader'
+		}
 	}
 }
 
@@ -73,13 +98,13 @@ processResources {
 }
 
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = 21
+	it.options.release = 25
 }
 
 java {
 	withSourcesJar()
-	sourceCompatibility = JavaVersion.VERSION_21
-	targetCompatibility = JavaVersion.VERSION_21
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
 }
 
 publishing {

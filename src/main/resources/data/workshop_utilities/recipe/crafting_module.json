@@ -2,18 +2,10 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "key": {
-    "I": {
-      "item": "minecraft:iron_ingot"
-    },
-    "R": {
-      "item": "minecraft:redstone"
-    },
-    "L": {
-      "item": "minecraft:lapis_lazuli"
-    },
-    "T": {
-      "item": "minecraft:crafting_table"
-    }
+    "I": "minecraft:iron_ingot",
+    "R": "minecraft:redstone",
+    "L": "minecraft:lapis_lazuli",
+    "T": "minecraft:crafting_table"
   },
   "pattern": [
     "IRI",

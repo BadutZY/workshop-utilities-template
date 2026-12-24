@@ -1,6 +1,6 @@
-# Workshop Utilities (Fabric 1.21)
+# Workshop Utilities (Fabric 26.1)
 
-A Minecraft 1.21 mod for Fabric that adds four magical workshop tables with their own GUIs, plus custom enchantments.
+A Minecraft 26.1 mod for Fabric that adds four magical workshop tables with their own GUIs, plus custom enchantments.
 
 > The display name is **Workshop Utilities**. The mod ID is `workshop_utilities` (also used for the asset/data folders and language keys). The Java package is `com.workshoputilities`.
 >
@@ -131,9 +131,9 @@ Right-click to open. The contents are stored on the bag item itself (they travel
 - Upgrade Book: Upgrade Enchanted (left slot) + Book (right slot) in the Anvil.
 
 ## Building
-1. Install JDK 21.
+1. Install JDK 25.
 2. Run `./gradlew build` (Windows: `gradlew.bat build`) from the project folder.
-3. The jar is in `build/libs/`. Copy the main jar `workshop-utilities-1.0.0.jar` (not the `-sources` one) to the mods folder together with Fabric API 0.102.0+1.21.
+3. The jar is in `build/libs/`. Copy the main jar `workshop-utilities-1.6.0.jar` (not the `-sources` one) to the mods folder together with Fabric API 0.169.4+26.4 (or any Fabric API build for 26.4).
 4. To try it directly: `./gradlew runClient`.
 
 Fabric Loader, Loom, mappings and Fabric API versions are in `gradle.properties`. Adjust them according to https://fabricmc.net/develop if needed.
@@ -173,7 +173,6 @@ Mod-made enchanted books can only be combined with suitable items. If the left i
 - The Uncrafting Module texture is now derived from the Crafting Module (teal frame, cyan gem in the middle) via `make_uncrafting()` in the same script.
 
 
-
 ### Backpack module: Tools Holder Module (left side slot, below the Bed Module)
 - Directly **below the Bed Module dock** on the left of the Backpack GUI there is a second **side module slot** that only accepts the **Tools Holder Module** (`tools_holder_module`, recipe: 4 iron ingots, stick, 2 redstone, chest, leather). It is hidden/shown together with the dock button on the right.
 - When installed it adds **7 slots** for tools, weapons and similar items (pickaxe, axe, shovel, hoe, sword, bow, crossbow, trident, mace, shield, fishing rod, shears, flint and steel, brush). One item per slot.
@@ -191,4 +190,4 @@ What appears in REI/JEI:
 - "How this works" info pages for all blocks, material items, Backpacks, modules, and every mod enchanted book (JEI: the "i" tab; REI: the Workshop Guide category). The text is in the language keys `compat.workshop_utilities.info.*`.
 - Clickable areas in the GUI (near the arrow) that directly open that category's recipes.
 
-Code: `client/compat/ArcaneCompat.java` (shared data, no REI/JEI classes), `client/compat/rei/`, `client/compat/jei/`. Versions are in `gradle.properties` (`rei_version`, `jei_version`, `jei_mc_version`). To try it live in `runClient`: `./gradlew runClient -PtestRei=true` or `-PtestJei=true`.
+Code: `client/compat/ArcaneCompat.java` (shared data, no REI/JEI classes), `client/compat/rei/`, `client/compat/jei/`. Versions are in `gradle.properties` (`rei_version`, `jei_version`). JEI is compiled against `mezz.jei:jei-26.4-fabric-api` and registered through the `jei_mod_plugin` entrypoint in `fabric.mod.json`; REI has no 26.4 build yet, so the REI plugin is compiled against the 26.3 API. To try it live in `runClient` (only one viewer is loaded at a time so their item lists do not overlap): `./gradlew runClient` (JEI), `./gradlew runClient -Prei=true` (REI, only once a 26.4 build exists), or `./gradlew runClient -PnoJei=true` (neither).

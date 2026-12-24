@@ -281,5 +281,6 @@
   "gui.workshop_utilities.backpack.tools.accepts": "Tools, senjata, dan item sejenis",
   "advancement.workshop_utilities.module_tools_holder.title": "Sabuk Perkakas",
   "advancement.workshop_utilities.module_tools_holder.desc": "Dapatkan Modul Tools Holder",
-  "compat.workshop_utilities.info.tools_holder_module.1": "Dipasang di slot modul samping di bawah Modul Bed (kiri GUI Backpack). Menambah 7 slot untuk tools, senjata, dan item sejenis yang bisa ditampilkan atau disembunyikan lewat tombol di bawah modulnya."
+  "compat.workshop_utilities.info.tools_holder_module.1": "Dipasang di slot modul samping di bawah Modul Bed (kiri GUI Backpack). Menambah 7 slot untuk tools, senjata, dan item sejenis yang bisa ditampilkan atau disembunyikan lewat tombol di bawah modulnya.",
+  "key.category.workshop_utilities.main": "Workshop Utilities"
 }

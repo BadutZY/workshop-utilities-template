@@ -2,9 +2,9 @@ package com.workshoputilities;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import com.workshoputilities.elytra.ElytraSlotHolder;
-import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.level.ServerPlayer;
 
 /**
  * Memastikan item ber-Infinite Durability selalu kembali penuh durability-nya, dari sumber apa pun enchantment itu
@@ -24,16 +24,16 @@ public final class InfiniteDurabilityRepair {
     }
 
     private static void onServerTick(MinecraftServer server) {
-        if (server.getTicks() % INTERVAL_TICKS != 0) {
+        if (server.getTickCount() % INTERVAL_TICKS != 0) {
             return;
         }
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-            PlayerInventory inventory = player.getInventory();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            Inventory inventory = player.getInventory();
             // size() mencakup slot utama, armor, dan offhand.
-            for (int i = 0; i < inventory.size(); i++) {
-                ModEnchantments.restoreIfInfinite(inventory.getStack(i));
+            for (int i = 0; i < inventory.getContainerSize(); i++) {
+                ModEnchantments.restoreIfInfinite(inventory.getItem(i));
             }
-            ModEnchantments.restoreIfInfinite(player.currentScreenHandler.getCursorStack());
+            ModEnchantments.restoreIfInfinite(player.containerMenu.getCarried());
             // Elytra di slot khusus juga ikut dipulihkan (lalu disinkronkan ke client).
             ElytraSlotHolder holder = ElytraSlotHolder.of(player);
             if (ModEnchantments.restoreIfInfinite(holder.workshop_utilities$getElytraSlot())) {

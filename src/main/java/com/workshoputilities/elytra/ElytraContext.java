@@ -1,7 +1,11 @@
 package com.workshoputilities.elytra;
 
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
 /**
- * Penanda "sedang mengecek terbang/render elytra". Selama penanda aktif, PlayerEntity.getEquippedStack(CHEST)
+ * Penanda "sedang mengecek terbang/render elytra". Selama penanda aktif, Player.getItemBySlot(CHEST)
  * juga mempertimbangkan Elytra di slot khusus (lihat PlayerEntityMixin). Dengan cara ini seluruh logika vanilla
  * (cek elytra layak pakai, damage durability, cek di client dan server, render) dipakai apa adanya,
  * tanpa menyalin kode vanilla. ThreadLocal karena thread client dan server terpisah.
@@ -47,5 +51,33 @@ public final class ElytraContext {
 	public static void reset() {
 		GLIDE.get()[0] = 0;
 		RENDER.get()[0] = 0;
+	}
+
+	/** Sama dengan ElytraItem.isUsable di versi lama (class itu dihapus di 1.21.2): elytra belum rusak total. */
+	public static boolean isUsableElytra(ItemStack stack) {
+		return stack.getDamageValue() < stack.getMaxDamage() - 1;
+	}
+
+	/**
+	 * Isi slot dada yang "terlihat" oleh vanilla untuk pemain ini: selama pengecekan terbang atau render elytra, Elytra dari
+	 * slot khusus ikut dipertimbangkan. Terbang: dipilih elytra yang masih layak pakai (dada diutamakan). Render:
+	 * elytra apa pun yang terpasang. Di luar itu (atau bila tidak ada Elytra di slot khusus) {@code chest} dikembalikan apa adanya.
+	 */
+	public static ItemStack resolveChest(Player player, ItemStack chest) {
+		if (!isGlide() && !isRender()) {
+			return chest;
+		}
+		ItemStack extra = ElytraSlotHolder.of(player).workshop_utilities$getElytraSlot();
+		if (extra.isEmpty() || !extra.is(Items.ELYTRA)) {
+			return chest;
+		}
+		if (isGlide()) {
+			if (!(chest.is(Items.ELYTRA) && isUsableElytra(chest)) && isUsableElytra(extra)) {
+				return extra;
+			}
+		} else if (!chest.is(Items.ELYTRA)) {
+			return extra;
+		}
+		return chest;
 	}
 }

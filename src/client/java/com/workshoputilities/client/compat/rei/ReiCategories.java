@@ -10,14 +10,14 @@ import me.shedaniel.rei.api.client.registry.display.DisplayCategory;
 import me.shedaniel.rei.api.common.category.CategoryIdentifier;
 import me.shedaniel.rei.api.common.util.EntryIngredients;
 import me.shedaniel.rei.api.common.util.EntryStacks;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextHandler;
-import net.minecraft.item.ItemConvertible;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.text.StringVisitable;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.StringSplitter;
+import net.minecraft.world.level.ItemLike;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -40,24 +40,24 @@ final class ReiCategories {
 	private static final int INFO_BUDGET = INFO_HEIGHT - INFO_TEXT_TOP - 24;
 
 	/** Satu halaman Guide. Elemen null di {@code lines} = jarak antar paragraf. */
-	record InfoPage(List<ItemStack> subjects, List<Text> lines, int page, int pages) {
+	record InfoPage(List<ItemStack> subjects, List<Component> lines, int page, int pages) {
 	}
 
 	/** Membungkus teks Guide sesuai lebar kotak lalu membaginya menjadi halaman-halaman yang pas. */
 	static List<InfoPage> paginate(ArcaneCompat.InfoEntry entry) {
-		TextHandler handler = MinecraftClient.getInstance().textRenderer.getTextHandler();
+		StringSplitter handler = Minecraft.getInstance().font.getSplitter();
 		int width = INFO_WIDTH - INFO_PAD * 2;
-		List<List<Text>> pages = new ArrayList<>();
-		List<Text> current = new ArrayList<>();
+		List<List<Component>> pages = new ArrayList<>();
+		List<Component> current = new ArrayList<>();
 		int used = 0;
-		for (Text paragraph : entry.lines()) {
-			for (StringVisitable part : handler.wrapLines(paragraph, width, Style.EMPTY)) {
+		for (Component paragraph : entry.lines()) {
+			for (FormattedText part : handler.splitLines(paragraph, width, Style.EMPTY)) {
 				if (used + INFO_LINE > INFO_BUDGET) {
 					pages.add(current);
 					current = new ArrayList<>();
 					used = 0;
 				}
-				current.add(Text.literal(part.getString()));
+				current.add(Component.literal(part.getString(Integer.MAX_VALUE)));
 				used += INFO_LINE;
 			}
 			if (used + INFO_GAP + INFO_LINE <= INFO_BUDGET) {
@@ -68,7 +68,7 @@ final class ReiCategories {
 		pages.add(current);
 		List<InfoPage> result = new ArrayList<>();
 		for (int i = 0; i < pages.size(); i++) {
-			List<Text> lines = pages.get(i);
+			List<Component> lines = pages.get(i);
 			while (!lines.isEmpty() && lines.get(lines.size() - 1) == null) {
 				lines.remove(lines.size() - 1);
 			}
@@ -87,7 +87,7 @@ final class ReiCategories {
 	private ReiCategories() {
 	}
 
-	private static Widget label(int centerX, int y, Text text) {
+	private static Widget label(int centerX, int y, Component text) {
 		return Widgets.createLabel(new Point(centerX, y), text).noShadow().color(0xFF404040, 0xFFBBBBBB);
 	}
 
@@ -95,9 +95,9 @@ final class ReiCategories {
 	abstract static class Base implements DisplayCategory<ArcaneDisplay> {
 		private final CategoryIdentifier<ArcaneDisplay> id;
 		private final String titleKey;
-		private final ItemConvertible icon;
+		private final ItemLike icon;
 
-		Base(CategoryIdentifier<ArcaneDisplay> id, String titleKey, ItemConvertible icon) {
+		Base(CategoryIdentifier<ArcaneDisplay> id, String titleKey, ItemLike icon) {
 			this.id = id;
 			this.titleKey = titleKey;
 			this.icon = icon;
@@ -109,8 +109,8 @@ final class ReiCategories {
 		}
 
 		@Override
-		public Text getTitle() {
-			return Text.translatable(this.titleKey);
+		public Component getTitle() {
+			return Component.translatable(this.titleKey);
 		}
 
 		@Override
@@ -127,7 +127,7 @@ final class ReiCategories {
 
 	/** Uncrafting Table: item di kiri, grid 3x3 bahan di kanan. */
 	static final class Uncrafting extends Base {
-		Uncrafting(ItemConvertible icon) {
+		Uncrafting(ItemLike icon) {
 			super(ArcaneReiPlugin.UNCRAFTING, "category.workshop_utilities.uncrafting", icon);
 		}
 
@@ -159,7 +159,7 @@ final class ReiCategories {
 
 	/** Dis-Enchanting Table: item ter-enchant (+ Book) menjadi item polos (+ enchanted book). */
 	static final class Disenchanting extends Base {
-		Disenchanting(ItemConvertible icon) {
+		Disenchanting(ItemLike icon) {
 			super(ArcaneReiPlugin.DISENCHANTING, "category.workshop_utilities.disenchanting", icon);
 		}
 
@@ -188,7 +188,7 @@ final class ReiCategories {
 
 	/** Upgrade Table (mode Enchant dan mode Backpack memakai tampilan yang sama): item + bahan + Upgrade Tool menjadi hasil. */
 	static final class Upgrade extends Base {
-		Upgrade(CategoryIdentifier<ArcaneDisplay> id, String titleKey, ItemConvertible icon) {
+		Upgrade(CategoryIdentifier<ArcaneDisplay> id, String titleKey, ItemLike icon) {
 			super(id, titleKey, icon);
 		}
 
@@ -216,7 +216,7 @@ final class ReiCategories {
 
 	/** Upgrade Enchanting Table: Upgrade Book + Upgrade Enchanted menjadi enchanted book pilihan. */
 	static final class UpgradeBook extends Base {
-		UpgradeBook(ItemConvertible icon) {
+		UpgradeBook(ItemLike icon) {
 			super(ArcaneReiPlugin.UPGRADE_BOOK, "category.workshop_utilities.upgrade_book", icon);
 		}
 
@@ -242,7 +242,7 @@ final class ReiCategories {
 
 	/** Halaman Guide: ikon item di tengah atas, teks di bawahnya rata kiri dengan margin kiri-kanan sama. */
 	static final class Info extends Base {
-		Info(ItemConvertible icon) {
+		Info(ItemLike icon) {
 			super(ArcaneReiPlugin.INFO, "category.workshop_utilities.info", icon);
 		}
 
@@ -266,7 +266,7 @@ final class ReiCategories {
 					.entries(EntryIngredients.ofItemStacks(page.subjects())).markInput());
 
 			int y = bounds.getY() + INFO_TEXT_TOP;
-			for (Text line : page.lines()) {
+			for (Component line : page.lines()) {
 				if (line == null) {
 					y += INFO_GAP;
 					continue;
@@ -276,7 +276,7 @@ final class ReiCategories {
 			}
 			if (page.pages() > 1) {
 				widgets.add(label(bounds.getCenterX(), bounds.getY() + INFO_HEIGHT - 18,
-						Text.literal(page.page() + "/" + page.pages())));
+						Component.literal(page.page() + "/" + page.pages())));
 			}
 			return widgets;
 		}

@@ -1,10 +1,10 @@
 package com.workshoputilities.backpack;
 
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 
 /**
- * Diterapkan ke PlayerEntity lewat mixin: pemain punya satu slot khusus Backpack, terpisah dari slot armor dan
+ * Diterapkan ke Player lewat mixin: pemain punya satu slot khusus Backpack, terpisah dari slot armor dan
  * slot Elytra, sehingga chestplate, elytra, dan backpack bisa dipakai bersamaan.
  */
 public interface BackpackSlotHolder {
@@ -20,7 +20,7 @@ public interface BackpackSlotHolder {
 	 */
 	void workshop_utilities$syncBackpackSlot();
 
-	static BackpackSlotHolder of(PlayerEntity player) {
+	static BackpackSlotHolder of(Player player) {
 		return (BackpackSlotHolder) (Object) player;
 	}
 }

@@ -1,8 +1,8 @@
 package com.workshoputilities;
 
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.network.packet.s2c.play.ExperienceBarUpdateS2CPacket;
-import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.network.protocol.game.ClientboundSetExperiencePacket;
+import net.minecraft.server.level.ServerPlayer;
 
 /**
  * Utilitas XP pemain (dipakai server dan client).
@@ -27,7 +27,7 @@ public final class XpHelper {
 	}
 
 	/** Total poin XP yang dimiliki pemain saat ini (dihitung dari level + progress bar). */
-	public static int getPoints(PlayerEntity player) {
+	public static int getPoints(Player player) {
 		int level = Math.max(0, player.experienceLevel);
 		int points = 0;
 		for (int i = 0; i < level; i++) {
@@ -41,7 +41,7 @@ public final class XpHelper {
 	 * Menetapkan XP pemain ke jumlah poin tertentu (level dan progress bar dihitung ulang), lalu disinkronkan ke client.
 	 * Level tidak dinaikkan lewat addExperience sehingga tidak ada suara level-up palsu.
 	 */
-	public static void setPoints(PlayerEntity player, int points) {
+	public static void setPoints(Player player, int points) {
 		int remaining = Math.max(0, points);
 		int level = 0;
 		while (remaining >= pointsToNextLevel(level)) {
@@ -52,15 +52,15 @@ public final class XpHelper {
 		player.experienceProgress = remaining / (float) pointsToNextLevel(level);
 		player.totalExperience = Math.max(0, points);
 		// Paksa sinkronisasi ke client agar bar XP langsung berubah.
-		player.addExperience(0);
-		if (player instanceof ServerPlayerEntity serverPlayer && serverPlayer.networkHandler != null) {
-			serverPlayer.networkHandler.sendPacket(new ExperienceBarUpdateS2CPacket(
+		player.giveExperiencePoints(0);
+		if (player instanceof ServerPlayer serverPlayer && serverPlayer.connection != null) {
+			serverPlayer.connection.send(new ClientboundSetExperiencePacket(
 					player.experienceProgress, player.totalExperience, player.experienceLevel));
 		}
 	}
 
 	/** Mengurangi XP sebanyak {@code amount} poin. Mengembalikan false (dan tidak mengubah apa pun) bila XP kurang. */
-	public static boolean spend(PlayerEntity player, int amount) {
+	public static boolean spend(Player player, int amount) {
 		int current = getPoints(player);
 		if (current < amount) {
 			return false;

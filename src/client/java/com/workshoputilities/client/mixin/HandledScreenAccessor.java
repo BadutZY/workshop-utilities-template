@@ -1,24 +1,39 @@
 package com.workshoputilities.client.mixin;
 
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
+import org.spongepowered.asm.mixin.gen.Invoker;
+import org.spongepowered.asm.mixin.Mutable;
 
-/** Akses posisi dan ukuran GUI (x, y, backgroundWidth, backgroundHeight) layar bertipe HandledScreen. */
-@Mixin(HandledScreen.class)
+/** Akses posisi panel (x, y) layar bertipe AbstractContainerScreen. */
+@Mixin(AbstractContainerScreen.class)
 public interface HandledScreenAccessor {
-	@Accessor("x")
+	@Accessor("leftPos")
 	int workshop_utilities$getX();
 
-	@Accessor("x")
+	@Accessor("leftPos")
 	void workshop_utilities$setX(int x);
 
-	@Accessor("y")
+	@Accessor("topPos")
 	int workshop_utilities$getY();
 
-	@Accessor("backgroundWidth")
+	@Accessor("imageWidth")
 	int workshop_utilities$getBackgroundWidth();
 
-	@Accessor("backgroundHeight")
+	@Accessor("imageHeight")
 	int workshop_utilities$getBackgroundHeight();
+
+	/** imageWidth/imageHeight bersifat final di 26.1; layar tas mengubah ukurannya secara dinamis. */
+	@Mutable
+	@Accessor("imageWidth")
+	void workshop_utilities$setImageWidth(int width);
+
+	@Mutable
+	@Accessor("imageHeight")
+	void workshop_utilities$setImageHeight(int height);
+
+	/** 26.4: SlotWidget dibangun dari posisi slot; panggil setelah slot digeser supaya hover/klik mengikuti posisi baru. */
+	@Invoker("updateSlotWidgets")
+	void workshop_utilities$updateSlotWidgets();
 }

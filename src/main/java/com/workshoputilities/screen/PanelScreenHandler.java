@@ -1,11 +1,11 @@
 package com.workshoputilities.screen;
 
 import com.workshoputilities.backpack.BackpackTier;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.ScreenHandlerType;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.MenuType;
 
 /**
  * Dasar untuk GUI block mod ini yang punya panel tambahan di samping GUI utamanya:
@@ -19,7 +19,7 @@ import net.minecraft.screen.ScreenHandlerType;
  * Seluruh logikanya ada di {@link PanelSupport} (dipakai juga oleh GUI block vanilla); kelas ini hanya meneruskannya.
  * Semua slot tambahan ditaruh PALING AKHIR (setelah slot inventory pemain), sehingga nomor slot milik block tidak bergeser.
  */
-public abstract class PanelScreenHandler extends ScreenHandler {
+public abstract class PanelScreenHandler extends AbstractContainerMenu {
 	public static final int EQUIP_HEAD = PanelSupport.EQUIP_HEAD;
 	public static final int EQUIP_CHEST = PanelSupport.EQUIP_CHEST;
 	public static final int EQUIP_LEGS = PanelSupport.EQUIP_LEGS;
@@ -33,8 +33,8 @@ public abstract class PanelScreenHandler extends ScreenHandler {
 
 	private PanelSupport panel;
 
-	protected PanelScreenHandler(ScreenHandlerType<?> type, int syncId) {
-		super(type, syncId);
+	protected PanelScreenHandler(MenuType<?> type, int containerId) {
+		super(type, containerId);
 	}
 
 	/**
@@ -42,7 +42,7 @@ public abstract class PanelScreenHandler extends ScreenHandler {
 	 *
 	 * @param equipment true untuk block yang punya panel equipment
 	 */
-	protected final void addPanelSlots(PlayerInventory playerInventory, boolean equipment) {
+	protected final void addPanelSlots(Inventory playerInventory, boolean equipment) {
 		this.panel = new PanelSupport(this, playerInventory, equipment, -1);
 		this.panel.build();
 	}
@@ -86,16 +86,16 @@ public abstract class PanelScreenHandler extends ScreenHandler {
 	// ------------------------------------------------------------------ siklus hidup
 
 	@Override
-	public void sendContentUpdates() {
+	public void broadcastChanges() {
 		if (this.panel != null) {
 			this.panel.refresh();
 		}
-		super.sendContentUpdates();
+		super.broadcastChanges();
 	}
 
 	@Override
-	public void onClosed(PlayerEntity player) {
-		super.onClosed(player);
+	public void removed(Player player) {
+		super.removed(player);
 		if (this.panel != null) {
 			this.panel.saveAll();
 		}
@@ -107,7 +107,7 @@ public abstract class PanelScreenHandler extends ScreenHandler {
 	 * Shift-click pada slot equipment (armor, tangan kiri, Elytra) memindahkannya ke inventory pemain, seperti di inventory
 	 * vanilla. Mengembalikan null bila {@code slotIndex} bukan slot equipment (artinya quickMove block berjalan seperti biasa).
 	 */
-	protected final ItemStack quickMoveEquipment(PlayerEntity player, int slotIndex, int inventoryStart, int hotbarEnd) {
+	protected final ItemStack quickMoveEquipment(Player player, int slotIndex, int inventoryStart, int hotbarEnd) {
 		return this.panel == null ? null : this.panel.quickMoveEquipment(player, slotIndex, inventoryStart, hotbarEnd);
 	}
 }

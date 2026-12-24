@@ -1,13 +1,14 @@
 package com.workshoputilities;
 
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.LightningEntity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.damage.DamageSource;
-import net.minecraft.entity.damage.DamageTypes;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -31,18 +32,18 @@ public final class ThunderSlash {
 	}
 
 	public static void init() {
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> HITS.remove(handler.getPlayer().getUuid()));
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> HITS.remove(handler.getPlayer().getUUID()));
 	}
 
 	public static void onHit(LivingEntity victim, DamageSource source) {
-		if (victim.getWorld().isClient || !source.isOf(DamageTypes.PLAYER_ATTACK)) {
+		if (victim.level().isClientSide() || !source.is(DamageTypes.PLAYER_ATTACK)) {
 			return;
 		}
-		if (!(source.getAttacker() instanceof ServerPlayerEntity player)) {
+		if (!(source.getEntity() instanceof ServerPlayer player)) {
 			return;
 		}
-		UUID id = player.getUuid();
-		if (!ModEnchantments.hasThunderSlash(player.getMainHandStack())) {
+		UUID id = player.getUUID();
+		if (!ModEnchantments.hasThunderSlash(player.getMainHandItem())) {
 			HITS.remove(id);
 			return;
 		}
@@ -52,18 +53,18 @@ public final class ThunderSlash {
 		}
 		HITS.put(id, 0);
 
-		ServerWorld world = (ServerWorld) victim.getWorld();
-		LightningEntity bolt = EntityType.LIGHTNING_BOLT.create(world);
+		ServerLevel world = (ServerLevel) victim.level();
+		LightningBolt bolt = EntityTypes.LIGHTNING_BOLT.create(world, EntitySpawnReason.TRIGGERED);
 		if (bolt != null) {
-			bolt.refreshPositionAfterTeleport(victim.getPos());
-			bolt.setCosmetic(true);
-			bolt.setChanneler(player);
-			world.spawnEntity(bolt);
+			bolt.snapTo(victim.position());
+			bolt.setVisualOnly(true);
+			bolt.setCause(player);
+			world.addFreshEntity(bolt);
 			// Hapus invulnerability frame supaya damage petir dan bonus tidak tertelan oleh pukulan sword barusan.
-			victim.timeUntilRegen = 0;
-			victim.onStruckByLightning(world, bolt);
+			victim.damageCooldownTime = 0;
+			victim.thunderHit(world, bolt);
 		}
-		victim.timeUntilRegen = 0;
-		victim.damage(world.getDamageSources().indirectMagic(player, player), BONUS_DAMAGE);
+		victim.damageCooldownTime = 0;
+		victim.hurtServer(world, world.damageSources().indirectMagic(player, player), BONUS_DAMAGE);
 	}
 }

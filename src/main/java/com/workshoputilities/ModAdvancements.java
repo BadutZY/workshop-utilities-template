@@ -1,10 +1,10 @@
 package com.workshoputilities;
 
-import net.minecraft.advancement.AdvancementEntry;
-import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.advancements.AdvancementHolder;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.resources.Identifier;
 
 /**
  * Pemberi advancement untuk aksi yang tidak punya trigger vanilla (memakai table, tidur dengan Bed Module).
@@ -19,17 +19,17 @@ public final class ModAdvancements {
 	}
 
 	/** Beri advancement {@code workshop_utilities:<name>} ke pemain (server saja; tidak berbuat apa-apa bila bukan server / tidak ada). */
-	public static void grant(PlayerEntity player, String name) {
-		if (!(player instanceof ServerPlayerEntity serverPlayer)) {
+	public static void grant(Player player, String name) {
+		if (!(player instanceof ServerPlayer serverPlayer)) {
 			return;
 		}
-		MinecraftServer server = serverPlayer.getServer();
+		MinecraftServer server = serverPlayer.level().getServer();
 		if (server == null) {
 			return;
 		}
-		AdvancementEntry entry = server.getAdvancementLoader().get(Identifier.of(WorkshopUtilitiesMod.MOD_ID, name));
+		AdvancementHolder entry = server.getAdvancements().get(Identifier.fromNamespaceAndPath(WorkshopUtilitiesMod.MOD_ID, name));
 		if (entry != null) {
-			serverPlayer.getAdvancementTracker().grantCriterion(entry, CRITERION);
+			serverPlayer.getAdvancements().award(entry, CRITERION);
 		}
 	}
 }

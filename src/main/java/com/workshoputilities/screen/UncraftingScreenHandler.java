@@ -4,17 +4,17 @@ import com.workshoputilities.ModAdvancements;
 import com.workshoputilities.ModBlocks;
 import com.workshoputilities.ModScreenHandlers;
 import com.workshoputilities.uncraft.UncraftRecipes;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.inventory.Inventory;
-import net.minecraft.inventory.SimpleInventory;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.screen.ArrayPropertyDelegate;
-import net.minecraft.screen.PropertyDelegate;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.ScreenHandlerContext;
-import net.minecraft.screen.slot.Slot;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.inventory.SimpleContainerData;
+import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.Slot;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -39,11 +39,11 @@ public class UncraftingScreenHandler extends PanelScreenHandler {
 	public static final int BUTTON_PREVIOUS_10 = 2;
 	public static final int BUTTON_NEXT_10 = 3;
 
-	private final ScreenHandlerContext context;
-	private final PlayerEntity player;
-	private final Inventory input;
-	private final Inventory output = new SimpleInventory(9);
-	private final PropertyDelegate properties = new ArrayPropertyDelegate(2);
+	private final ContainerLevelAccess context;
+	private final Player player;
+	private final Container input;
+	private final Container output = new SimpleContainer(9);
+	private final ContainerData properties = new SimpleContainerData(2);
 
 	private List<UncraftRecipes.Option> options = List.of();
 	private int selected = 0;
@@ -51,23 +51,23 @@ public class UncraftingScreenHandler extends PanelScreenHandler {
 	private boolean suppress = false;
 	private Item lastItem = null;
 
-	public UncraftingScreenHandler(int syncId, PlayerInventory playerInventory) {
-		this(syncId, playerInventory, ScreenHandlerContext.EMPTY);
+	public UncraftingScreenHandler(int syncId, Inventory playerInventory) {
+		this(syncId, playerInventory, ContainerLevelAccess.NULL);
 	}
 
-	public UncraftingScreenHandler(int syncId, PlayerInventory playerInventory, ScreenHandlerContext context) {
+	public UncraftingScreenHandler(int syncId, Inventory playerInventory, ContainerLevelAccess context) {
 		super(ModScreenHandlers.UNCRAFTING, syncId);
 		this.context = context;
 		this.player = playerInventory.player;
-		this.input = new SimpleInventory(1) {
+		this.input = new SimpleContainer(1) {
 			@Override
-			public void markDirty() {
-				super.markDirty();
-				UncraftingScreenHandler.this.onContentChanged(this);
+			public void setChanged() {
+				super.setChanged();
+				UncraftingScreenHandler.this.slotsChanged(this);
 			}
 		};
 
-		this.addSlot(new Slot(this.input, 0, 28, 36));
+		this.addSlot(new Slot(this.input, 0, 28, 36, Slot.Section.INPUT));
 		for (int row = 0; row < 3; row++) {
 			for (int col = 0; col < 3; col++) {
 				this.addSlot(new OutputSlot(this.output, col + row * 3, 94 + col * 18, 18 + row * 18));
@@ -75,15 +75,15 @@ public class UncraftingScreenHandler extends PanelScreenHandler {
 		}
 		for (int row = 0; row < 3; row++) {
 			for (int col = 0; col < 9; col++) {
-				this.addSlot(new Slot(playerInventory, col + row * 9 + 9, 8 + col * 18, 84 + row * 18));
+				this.addSlot(new Slot(playerInventory, col + row * 9 + 9, 8 + col * 18, 84 + row * 18, Slot.Section.INVENTORY));
 			}
 		}
 		for (int col = 0; col < 9; col++) {
-			this.addSlot(new Slot(playerInventory, col, 8 + col * 18, 142));
+			this.addSlot(new Slot(playerInventory, col, 8 + col * 18, 142, Slot.Section.HOTBAR));
 		}
 		// Panel tambahan di samping GUI (backpack); ditaruh paling akhir agar nomor slot di atas tidak bergeser.
 		this.addPanelSlots(playerInventory, false);
-		this.addProperties(this.properties);
+		this.addDataSlots(this.properties);
 	}
 
 	/** Indeks resep yang sedang dipilih (0 based). */
@@ -97,15 +97,15 @@ public class UncraftingScreenHandler extends PanelScreenHandler {
 	}
 
 	@Override
-	public void onContentChanged(Inventory inventory) {
-		super.onContentChanged(inventory);
+	public void slotsChanged(Container inventory) {
+		super.slotsChanged(inventory);
 		if (!this.suppress) {
 			refresh();
 		}
 	}
 
 	@Override
-	public boolean onButtonClick(PlayerEntity player, int id) {
+	public boolean clickMenuButton(Player player, int id) {
 		int n = this.options.size();
 		if (this.committed || n <= 1) {
 			return false;
@@ -126,8 +126,8 @@ public class UncraftingScreenHandler extends PanelScreenHandler {
 	}
 
 	private boolean outputsEmpty() {
-		for (int i = 0; i < this.output.size(); i++) {
-			if (!this.output.getStack(i).isEmpty()) {
+		for (int i = 0; i < this.output.getContainerSize(); i++) {
+			if (!this.output.getItem(i).isEmpty()) {
 				return false;
 			}
 		}
@@ -135,7 +135,7 @@ public class UncraftingScreenHandler extends PanelScreenHandler {
 	}
 
 	private void refresh() {
-		if (this.player.getWorld().isClient) {
+		if (this.player.level().isClientSide()) {
 			return;
 		}
 		if (this.committed) {
@@ -144,8 +144,8 @@ public class UncraftingScreenHandler extends PanelScreenHandler {
 			}
 			this.committed = false;
 		}
-		ItemStack in = this.input.getStack(0);
-		this.options = UncraftRecipes.find(this.player.getWorld(), in);
+		ItemStack in = this.input.getItem(0);
+		this.options = UncraftRecipes.find(this.player.level(), in);
 		Item item = in.isEmpty() ? null : in.getItem();
 		if (item != this.lastItem) {
 			this.selected = 0;
@@ -158,13 +158,13 @@ public class UncraftingScreenHandler extends PanelScreenHandler {
 	}
 
 	private void show() {
-		for (int i = 0; i < this.output.size(); i++) {
-			this.output.setStack(i, ItemStack.EMPTY);
+		for (int i = 0; i < this.output.getContainerSize(); i++) {
+			this.output.setItem(i, ItemStack.EMPTY);
 		}
 		if (!this.options.isEmpty()) {
 			List<ItemStack> grid = this.options.get(this.selected).grid();
 			for (int i = 0; i < 9; i++) {
-				this.output.setStack(i, grid.get(i).copy());
+				this.output.setItem(i, grid.get(i).copy());
 			}
 		}
 		this.properties.set(0, this.selected);
@@ -172,7 +172,7 @@ public class UncraftingScreenHandler extends PanelScreenHandler {
 	}
 
 	private void onOutputTaken() {
-		if (this.player.getWorld().isClient) {
+		if (this.player.level().isClientSide()) {
 			return;
 		}
 		if (!this.committed) {
@@ -181,10 +181,10 @@ public class UncraftingScreenHandler extends PanelScreenHandler {
 			}
 			UncraftRecipes.Option option = this.options.get(this.selected);
 			this.suppress = true;
-			ItemStack in = this.input.getStack(0);
-			in.decrement(option.resultCount());
+			ItemStack in = this.input.getItem(0);
+			in.shrink(option.resultCount());
 			if (in.isEmpty()) {
-				this.input.setStack(0, ItemStack.EMPTY);
+				this.input.setItem(0, ItemStack.EMPTY);
 			}
 			this.suppress = false;
 			this.committed = true;
@@ -199,9 +199,9 @@ public class UncraftingScreenHandler extends PanelScreenHandler {
 	}
 
 	@Override
-	public ItemStack quickMove(PlayerEntity player, int slotIndex) {
+	public ItemStack quickMoveStack(Player player, int slotIndex) {
 		Slot slot = this.slots.get(slotIndex);
-		if (!slot.hasStack()) {
+		if (!slot.hasItem()) {
 			return ItemStack.EMPTY;
 		}
 
@@ -209,27 +209,27 @@ public class UncraftingScreenHandler extends PanelScreenHandler {
 			// Shift-click pada output: pindahkan semua bahan sekaligus ke inventory pemain.
 			List<Integer> targets = new ArrayList<>();
 			for (int i = OUT_START; i < OUT_END; i++) {
-				if (this.slots.get(i).hasStack()) {
+				if (this.slots.get(i).hasItem()) {
 					targets.add(i);
 				}
 			}
 			ItemStack moved = ItemStack.EMPTY;
 			for (int i : targets) {
 				Slot s = this.slots.get(i);
-				ItemStack st = s.getStack();
+				ItemStack st = s.getItem();
 				if (st.isEmpty()) {
 					continue;
 				}
 				ItemStack before = st.copy();
-				if (!this.insertItem(st, INV_START, HOTBAR_END, true)) {
+				if (!this.moveItemStackTo(st, INV_START, HOTBAR_END, true)) {
 					continue;
 				}
 				if (st.isEmpty()) {
-					s.setStack(ItemStack.EMPTY);
+					s.set(ItemStack.EMPTY);
 				} else {
-					s.markDirty();
+					s.setChanged();
 				}
-				s.onTakeItem(player, before);
+				s.onTake(player, before);
 				if (moved.isEmpty()) {
 					moved = before;
 				}
@@ -237,70 +237,70 @@ public class UncraftingScreenHandler extends PanelScreenHandler {
 			return moved;
 		}
 
-		ItemStack stack = slot.getStack();
+		ItemStack stack = slot.getItem();
 		ItemStack original = stack.copy();
 		if (slotIndex == 0) {
-			if (!this.insertItem(stack, INV_START, HOTBAR_END, true)) {
+			if (!this.moveItemStackTo(stack, INV_START, HOTBAR_END, true)) {
 				return ItemStack.EMPTY;
 			}
-		} else if (!this.insertItem(stack, 0, 1, false)) {
+		} else if (!this.moveItemStackTo(stack, 0, 1, false)) {
 			if (slotIndex < INV_END) {
-				if (!this.insertItem(stack, INV_END, HOTBAR_END, false)) {
+				if (!this.moveItemStackTo(stack, INV_END, HOTBAR_END, false)) {
 					return ItemStack.EMPTY;
 				}
-			} else if (!this.insertItem(stack, INV_START, INV_END, false)) {
+			} else if (!this.moveItemStackTo(stack, INV_START, INV_END, false)) {
 				return ItemStack.EMPTY;
 			}
 		}
 
 		if (stack.isEmpty()) {
-			slot.setStack(ItemStack.EMPTY);
+			slot.set(ItemStack.EMPTY);
 		} else {
-			slot.markDirty();
+			slot.setChanged();
 		}
 		if (stack.getCount() == original.getCount()) {
 			return ItemStack.EMPTY;
 		}
-		slot.onTakeItem(player, stack);
+		slot.onTake(player, stack);
 		return original;
 	}
 
 	@Override
-	public boolean canInsertIntoSlot(ItemStack stack, Slot slot) {
+	public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) {
 		// Cegah double-click "kumpulkan semua" mengambil preview tanpa lewat proses uncraft.
 		return !(slot instanceof OutputSlot);
 	}
 
 	@Override
-	public boolean canUse(PlayerEntity player) {
-		return canUse(this.context, player, ModBlocks.UNCRAFTING_TABLE);
+	public boolean stillValid(Player player) {
+		return stillValid(this.context, player, ModBlocks.UNCRAFTING_TABLE);
 	}
 
 	@Override
-	public void onClosed(PlayerEntity player) {
-		super.onClosed(player);
-		if (!player.getWorld().isClient) {
-			this.dropInventory(player, this.input);
+	public void removed(Player player) {
+		super.removed(player);
+		if (!player.level().isClientSide()) {
+			this.clearContainer(player, this.input);
 			if (this.committed) {
-				this.dropInventory(player, this.output);
+				this.clearContainer(player, this.output);
 			}
 		}
 	}
 
 	private class OutputSlot extends Slot {
-		OutputSlot(Inventory inventory, int index, int x, int y) {
-			super(inventory, index, x, y);
+		OutputSlot(Container inventory, int index, int x, int y) {
+			super(inventory, index, x, y, Slot.Section.RESULT);
 		}
 
 		@Override
-		public boolean canInsert(ItemStack stack) {
+		public boolean mayPlace(ItemStack stack) {
 			return false;
 		}
 
 		@Override
-		public void onTakeItem(PlayerEntity player, ItemStack stack) {
+		public void onTake(Player player, ItemStack stack) {
 			UncraftingScreenHandler.this.onOutputTaken();
-			super.onTakeItem(player, stack);
+			super.onTake(player, stack);
 		}
 	}
 }

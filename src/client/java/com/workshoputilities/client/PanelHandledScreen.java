@@ -1,10 +1,11 @@
 package com.workshoputilities.client;
 
 import com.workshoputilities.screen.PanelScreenHandler;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.text.Text;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.network.chat.Component;
 
 import java.util.List;
 
@@ -17,33 +18,38 @@ import java.util.List;
  * supaya sambungan panel dengan GUI utama tertutup rapi), dan memanggil super.init() sebelum membuat widget sendiri
  * karena posisi GUI bisa digeser agar panel muat di layar.
  */
-public abstract class PanelHandledScreen<T extends PanelScreenHandler> extends HandledScreen<T> {
+public abstract class PanelHandledScreen<T extends PanelScreenHandler> extends AbstractContainerScreen<T> {
 	private PanelController panel;
 
-	protected PanelHandledScreen(T handler, PlayerInventory inventory, Text title) {
+	protected PanelHandledScreen(T handler, Inventory inventory, Component title) {
 		super(handler, inventory, title);
+	}
+
+	/** Untuk GUI dengan ukuran sendiri: imageWidth/imageHeight kini final di vanilla, jadi diberikan lewat constructor. */
+	protected PanelHandledScreen(T handler, Inventory inventory, Component title, int imageWidth, int imageHeight) {
+		super(handler, inventory, title, imageWidth, imageHeight);
 	}
 
 	@Override
 	protected void init() {
 		super.init();
-		this.panel = new PanelController(this, this.handler.panelSupport(), true);
+		this.panel = new PanelController(this, this.menu.panelSupport(), true);
 		this.panel.init();
 	}
 
 	@Override
-	protected void handledScreenTick() {
-		super.handledScreenTick();
+	protected void containerTick() {
+		super.containerTick();
 		this.panel.tick();
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		if (this.panel.consumeReinit() && this.client != null) {
+	public void extractRenderState(GuiGraphicsExtractor context) {
+		if (this.panel.consumeReinit() && this.minecraft != null) {
 			// Menjalankan init() ulang (lewat resize) supaya widget subclass ikut menyesuaikan posisi GUI yang bergeser.
-			this.resize(this.client, this.width, this.height);
+			this.resize(this.width, this.height);
 		}
-		super.render(context, mouseX, mouseY, delta);
+		super.extractRenderState(context);
 	}
 
 	/**
@@ -56,8 +62,8 @@ public abstract class PanelHandledScreen<T extends PanelScreenHandler> extends H
 
 	/** Klik di panel / tombol bukan klik di luar GUI (kalau tidak, item di kursor akan terbuang). */
 	@Override
-	protected boolean isClickOutsideBounds(double mouseX, double mouseY, int left, int top, int button) {
-		return super.isClickOutsideBounds(mouseX, mouseY, left, top, button) && !this.panel.isOverExtraArea(mouseX, mouseY);
+	protected boolean hasClickedOutside(double mouseX, double mouseY) {
+		return super.hasClickedOutside(mouseX, mouseY) && !this.panel.isOverExtraArea(mouseX, mouseY);
 	}
 
 	@Override
@@ -69,34 +75,34 @@ public abstract class PanelHandledScreen<T extends PanelScreenHandler> extends H
 	}
 
 	@Override
-	public boolean mouseClicked(double mouseX, double mouseY, int button) {
-		if (this.panel.mouseClicked(mouseX, mouseY, button)) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
+		if (this.panel.mouseClicked(click.x(), click.y(), click.button())) {
 			return true;
 		}
-		return super.mouseClicked(mouseX, mouseY, button);
+		return super.mouseClicked(click, doubled);
 	}
 
 	@Override
-	public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
-		if (this.panel.mouseDragged(mouseY)) {
+	public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
+		if (this.panel.mouseDragged(click.y())) {
 			return true;
 		}
-		return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+		return super.mouseDragged(click, deltaX, deltaY);
 	}
 
 	@Override
-	public boolean mouseReleased(double mouseX, double mouseY, int button) {
-		if (this.panel.mouseReleased(button)) {
+	public boolean mouseReleased(MouseButtonEvent click) {
+		if (this.panel.mouseReleased(click.button())) {
 			return true;
 		}
-		return super.mouseReleased(mouseX, mouseY, button);
+		return super.mouseReleased(click);
 	}
 
 	/**
 	 * Gambar kedua panel. Panggil di AWAL drawBackground subclass, sebelum texture GUI utama: texture utama lalu menutupi
 	 * sambungan sehingga panel tampak menempel rapi ke GUI.
 	 */
-	protected final void drawPanels(DrawContext context) {
+	protected final void drawPanels(GuiGraphicsExtractor context) {
 		this.panel.draw(context);
 	}
 }

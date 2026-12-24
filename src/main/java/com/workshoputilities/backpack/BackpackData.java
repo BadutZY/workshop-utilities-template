@@ -1,13 +1,15 @@
 package com.workshoputilities.backpack;
 
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.NbtComponent;
-import net.minecraft.inventory.Inventories;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.registry.RegistryWrapper;
-import net.minecraft.util.collection.DefaultedList;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.ContainerHelper;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.HolderGetter;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.core.NonNullList;
 
 /** Baca/tulis isi tas ke custom_data milik ItemStack tas (key "BackpackInventory"). */
 public final class BackpackData {
@@ -17,20 +19,19 @@ public final class BackpackData {
 	private BackpackData() {
 	}
 
-	public static void load(ItemStack backpack, DefaultedList<ItemStack> out, RegistryWrapper.WrapperLookup lookup) {
-		NbtComponent data = backpack.get(DataComponentTypes.CUSTOM_DATA);
+	public static void load(ItemStack backpack, NonNullList<ItemStack> out, HolderGetter.Provider lookup) {
+		CustomData data = backpack.get(DataComponents.CUSTOM_DATA);
 		if (data == null) {
 			return;
 		}
-		NbtCompound root = data.copyNbt();
-		if (root.contains(KEY, NbtElement.COMPOUND_TYPE)) {
-			Inventories.readNbt(root.getCompound(KEY), out, lookup);
-		}
+		CompoundTag root = data.copyTag();
+		// 1.21.5: getter CompoundTag mengembalikan Optional (kosong bila key tidak ada / bukan compound).
+		root.getCompound(KEY).ifPresent(inventory -> ContainerHelper.loadAllItems(TagValueInput.create(ProblemReporter.DISCARDING, lookup, inventory), out));
 	}
 
-	public static void save(ItemStack backpack, DefaultedList<ItemStack> contents, RegistryWrapper.WrapperLookup lookup) {
-		NbtComponent data = backpack.get(DataComponentTypes.CUSTOM_DATA);
-		NbtCompound root = data == null ? new NbtCompound() : data.copyNbt();
+	public static void save(ItemStack backpack, NonNullList<ItemStack> contents, HolderGetter.Provider lookup) {
+		CustomData data = backpack.get(DataComponents.CUSTOM_DATA);
+		CompoundTag root = data == null ? new CompoundTag() : data.copyTag();
 		boolean empty = true;
 		for (ItemStack stack : contents) {
 			if (!stack.isEmpty()) {
@@ -41,27 +42,25 @@ public final class BackpackData {
 		if (empty) {
 			root.remove(KEY);
 		} else {
-			NbtCompound inventory = new NbtCompound();
-			Inventories.writeNbt(inventory, contents, lookup);
+			TagValueOutput view = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, lookup);
+			ContainerHelper.saveAllItems(view, contents);
+			CompoundTag inventory = view.buildResult();
 			root.put(KEY, inventory);
 		}
 		if (root.isEmpty()) {
-			backpack.remove(DataComponentTypes.CUSTOM_DATA);
+			backpack.remove(DataComponents.CUSTOM_DATA);
 		} else {
-			backpack.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(root));
+			backpack.set(DataComponents.CUSTOM_DATA, CustomData.of(root));
 		}
 	}
 
 	/** Jumlah slot terisi (untuk tooltip), dihitung dari data tersimpan tanpa memuat item. */
 	public static int usedSlots(ItemStack backpack) {
-		NbtComponent data = backpack.get(DataComponentTypes.CUSTOM_DATA);
+		CustomData data = backpack.get(DataComponents.CUSTOM_DATA);
 		if (data == null) {
 			return 0;
 		}
-		NbtCompound root = data.copyNbt();
-		if (!root.contains(KEY, NbtElement.COMPOUND_TYPE)) {
-			return 0;
-		}
-		return root.getCompound(KEY).getList(ITEMS, NbtElement.COMPOUND_TYPE).size();
+		CompoundTag root = data.copyTag();
+		return root.getCompound(KEY).map(inventory -> inventory.getListOrEmpty(ITEMS).size()).orElse(0);
 	}
 }

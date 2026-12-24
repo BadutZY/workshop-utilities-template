@@ -281,5 +281,6 @@
   "gui.workshop_utilities.backpack.tools.accepts": "Tools, weapons and similar items",
   "advancement.workshop_utilities.module_tools_holder.title": "Handy Tool Belt",
   "advancement.workshop_utilities.module_tools_holder.desc": "Get a Tools Holder Module",
-  "compat.workshop_utilities.info.tools_holder_module.1": "Goes in the side module slot below the Bed Module (left of the Backpack GUI). Adds 7 slots for tools, weapons and similar items, which can be shown or hidden with the button under the module."
+  "compat.workshop_utilities.info.tools_holder_module.1": "Goes in the side module slot below the Bed Module (left of the Backpack GUI). Adds 7 slots for tools, weapons and similar items, which can be shown or hidden with the button under the module.",
+  "key.category.workshop_utilities.main": "Workshop Utilities"
 }

@@ -6,25 +6,25 @@ import com.workshoputilities.client.BackpackScreen;
 import com.workshoputilities.client.DisenchantingScreen;
 import com.workshoputilities.client.PanelController;
 import com.workshoputilities.client.PanelHandledScreen;
-import net.minecraft.client.gui.screen.ingame.CraftingScreen;
-import net.minecraft.client.gui.screen.ingame.FurnaceScreen;
-import net.minecraft.client.gui.screen.ingame.BlastFurnaceScreen;
-import net.minecraft.client.gui.screen.ingame.SmokerScreen;
-import net.minecraft.client.gui.screen.ingame.AnvilScreen;
-import net.minecraft.client.gui.screen.ingame.SmithingScreen;
-import net.minecraft.client.gui.screen.ingame.GrindstoneScreen;
-import net.minecraft.client.gui.screen.ingame.StonecutterScreen;
-import net.minecraft.client.gui.screen.ingame.LoomScreen;
-import net.minecraft.client.gui.screen.ingame.CartographyTableScreen;
-import net.minecraft.client.gui.screen.ingame.EnchantmentScreen;
-import net.minecraft.client.gui.screen.ingame.BrewingStandScreen;
-import net.minecraft.client.gui.screen.ingame.CrafterScreen;
-import net.minecraft.client.gui.screen.ingame.Generic3x3ContainerScreen;
-import net.minecraft.client.gui.screen.ingame.GenericContainerScreen;
-import net.minecraft.client.gui.screen.ingame.HopperScreen;
-import net.minecraft.client.gui.screen.ingame.BeaconScreen;
-import net.minecraft.client.gui.screen.ingame.MerchantScreen;
-import net.minecraft.client.gui.screen.ingame.ShulkerBoxScreen;
+import net.minecraft.client.gui.screens.inventory.CraftingScreen;
+import net.minecraft.client.gui.screens.inventory.FurnaceScreen;
+import net.minecraft.client.gui.screens.inventory.BlastFurnaceScreen;
+import net.minecraft.client.gui.screens.inventory.SmokerScreen;
+import net.minecraft.client.gui.screens.inventory.AnvilScreen;
+import net.minecraft.client.gui.screens.inventory.SmithingScreen;
+import net.minecraft.client.gui.screens.inventory.GrindstoneScreen;
+import net.minecraft.client.gui.screens.inventory.StonecutterScreen;
+import net.minecraft.client.gui.screens.inventory.LoomScreen;
+import net.minecraft.client.gui.screens.inventory.CartographyTableScreen;
+import net.minecraft.client.gui.screens.inventory.EnchantmentScreen;
+import net.minecraft.client.gui.screens.inventory.BrewingStandScreen;
+import net.minecraft.client.gui.screens.inventory.CrafterScreen;
+import net.minecraft.client.gui.screens.inventory.DispenserScreen;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
+import net.minecraft.client.gui.screens.inventory.HopperScreen;
+import net.minecraft.client.gui.screens.inventory.BeaconScreen;
+import net.minecraft.client.gui.screens.inventory.MerchantScreen;
+import net.minecraft.client.gui.screens.inventory.ShulkerBoxScreen;
 import com.workshoputilities.client.UncraftingScreen;
 import com.workshoputilities.client.UpgradeEnchantingScreen;
 import com.workshoputilities.client.UpgradeTableScreen;
@@ -38,10 +38,10 @@ import mezz.jei.api.registration.IGuiHandlerRegistration;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
-import net.minecraft.client.util.math.Rect2i;
-import net.minecraft.item.ItemStack;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -101,7 +101,7 @@ public class ArcaneJeiPlugin implements IModPlugin {
 
 			// Halaman penjelasan JEI ("i"): tiap item diberi teksnya sendiri (JEI membungkus teks dan membuat halaman otomatis).
 			for (ArcaneCompat.InfoEntry entry : ArcaneCompat.infoEntries()) {
-				Text[] lines = entry.lines().toArray(new Text[0]);
+				Component[] lines = entry.lines().toArray(new Component[0]);
 				for (ItemStack subject : entry.subjects()) {
 					registration.addIngredientInfo(subject, VanillaTypes.ITEM_STACK, lines);
 				}
@@ -149,9 +149,9 @@ public class ArcaneJeiPlugin implements IModPlugin {
 		registration.addGuiContainerHandler(EnchantmentScreen.class, ArcaneJeiPlugin.<EnchantmentScreen>vanillaAreas());
 		registration.addGuiContainerHandler(BrewingStandScreen.class, ArcaneJeiPlugin.<BrewingStandScreen>vanillaAreas());
 		registration.addGuiContainerHandler(CrafterScreen.class, ArcaneJeiPlugin.<CrafterScreen>vanillaAreas());
-		registration.addGuiContainerHandler(Generic3x3ContainerScreen.class, ArcaneJeiPlugin.<Generic3x3ContainerScreen>vanillaAreas());
+		registration.addGuiContainerHandler(DispenserScreen.class, ArcaneJeiPlugin.<DispenserScreen>vanillaAreas());
 		registration.addGuiContainerHandler(HopperScreen.class, ArcaneJeiPlugin.<HopperScreen>vanillaAreas());
-		registration.addGuiContainerHandler(GenericContainerScreen.class, ArcaneJeiPlugin.<GenericContainerScreen>vanillaAreas());
+		registration.addGuiContainerHandler(ContainerScreen.class, ArcaneJeiPlugin.<ContainerScreen>vanillaAreas());
 		registration.addGuiContainerHandler(ShulkerBoxScreen.class, ArcaneJeiPlugin.<ShulkerBoxScreen>vanillaAreas());
 		registration.addGuiContainerHandler(MerchantScreen.class, ArcaneJeiPlugin.<MerchantScreen>vanillaAreas());
 		registration.addGuiContainerHandler(BeaconScreen.class, ArcaneJeiPlugin.<BeaconScreen>vanillaAreas());
@@ -169,7 +169,7 @@ public class ArcaneJeiPlugin implements IModPlugin {
 	}
 
 	/** Area panel samping yang ditempel ke GUI block vanilla. */
-	private static <T extends net.minecraft.client.gui.screen.ingame.HandledScreen<?>> IGuiContainerHandler<T> vanillaAreas() {
+	private static <T extends net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>> IGuiContainerHandler<T> vanillaAreas() {
 		return new IGuiContainerHandler<T>() {
 			public List<Rect2i> getGuiExtraAreas(T screen) {
 				List<Rect2i> areas = new ArrayList<>();

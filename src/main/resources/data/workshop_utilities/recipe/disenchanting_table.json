@@ -2,14 +2,17 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "key": {
-    "B": { "item": "minecraft:book" },
-    "L": { "item": "minecraft:lapis_lazuli" },
-    "G": { "item": "minecraft:grindstone" }
+    "B": "minecraft:book",
+    "L": "minecraft:lapis_lazuli",
+    "G": "minecraft:grindstone"
   },
   "pattern": [
     " B ",
     "LGL",
     " L "
   ],
-  "result": { "id": "workshop_utilities:disenchanting_table", "count": 1 }
+  "result": {
+    "id": "workshop_utilities:disenchanting_table",
+    "count": 1
+  }
 }

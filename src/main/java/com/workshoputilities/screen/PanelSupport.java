@@ -9,40 +9,40 @@ import com.workshoputilities.elytra.ElytraSlot;
 import com.workshoputilities.elytra.ElytraSlotInventory;
 import com.workshoputilities.item.BackpackItem;
 import com.workshoputilities.mixin.ScreenHandlerInvoker;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.NbtComponent;
-import net.minecraft.component.EnchantmentEffectComponentTypes;
-import net.minecraft.enchantment.EnchantmentHelper;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.inventory.Inventory;
-import net.minecraft.inventory.SimpleInventory;
-import net.minecraft.item.Equipment;
-import net.minecraft.item.ItemStack;
-import net.minecraft.screen.AbstractFurnaceScreenHandler;
-import net.minecraft.screen.AnvilScreenHandler;
-import net.minecraft.screen.BeaconScreenHandler;
-import net.minecraft.screen.BrewingStandScreenHandler;
-import net.minecraft.screen.CartographyTableScreenHandler;
-import net.minecraft.screen.CrafterScreenHandler;
-import net.minecraft.screen.CraftingScreenHandler;
-import net.minecraft.screen.EnchantmentScreenHandler;
-import net.minecraft.screen.ForgingScreenHandler;
-import net.minecraft.screen.Generic3x3ContainerScreenHandler;
-import net.minecraft.screen.GenericContainerScreenHandler;
-import net.minecraft.screen.GrindstoneScreenHandler;
-import net.minecraft.screen.HopperScreenHandler;
-import net.minecraft.screen.LoomScreenHandler;
-import net.minecraft.screen.MerchantScreenHandler;
-import net.minecraft.screen.ShulkerBoxScreenHandler;
-import net.minecraft.screen.SmithingScreenHandler;
-import net.minecraft.screen.StonecutterScreenHandler;
-import net.minecraft.screen.ArrayPropertyDelegate;
-import net.minecraft.screen.PropertyDelegate;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.util.collection.DefaultedList;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.equipment.Equippable;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.inventory.AbstractFurnaceMenu;
+import net.minecraft.world.inventory.AnvilMenu;
+import net.minecraft.world.inventory.BeaconMenu;
+import net.minecraft.world.inventory.BrewingStandMenu;
+import net.minecraft.world.inventory.CartographyTableMenu;
+import net.minecraft.world.inventory.CrafterMenu;
+import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.EnchantmentMenu;
+import net.minecraft.world.inventory.ItemCombinerMenu;
+import net.minecraft.world.inventory.DispenserMenu;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.GrindstoneMenu;
+import net.minecraft.world.inventory.HopperMenu;
+import net.minecraft.world.inventory.LoomMenu;
+import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.inventory.ShulkerBoxMenu;
+import net.minecraft.world.inventory.SmithingMenu;
+import net.minecraft.world.inventory.StonecutterMenu;
+import net.minecraft.world.inventory.SimpleContainerData;
+import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.core.NonNullList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -97,9 +97,9 @@ public final class PanelSupport {
 	private static final EquipmentSlot[] ARMOR_ORDER = {
 			EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
 
-	private final ScreenHandler handler;
-	private final PlayerEntity player;
-	private final PlayerInventory playerInventory;
+	private final AbstractContainerMenu handler;
+	private final Player player;
+	private final Inventory playerInventory;
 	private final boolean equipment;
 	/** Indeks slot pertama inventory pemain di handler (hanya untuk handler vanilla; -1 untuk handler mod). */
 	private final int playerStart;
@@ -107,10 +107,10 @@ public final class PanelSupport {
 	private int equipStart = -1;
 	private int backpackStart = -1;
 	private int toolsStart = -1;
-	private SimpleInventory panelBackpack;
-	private SimpleInventory panelTools;
+	private NotifyingContainer panelBackpack;
+	private NotifyingContainer panelTools;
 	/** [0] = jumlah slot backpack yang aktif (0 bila tidak ada), [1] = 1 bila Tools Holder terpasang. Disinkronkan ke client. */
-	private final PropertyDelegate props = new ArrayPropertyDelegate(2);
+	private final ContainerData props = new SimpleContainerData(2);
 	private boolean bulk = false;
 	/** Jumlah slot backpack yang sedang termuat di {@link #panelBackpack} (server saja). */
 	private int loaded = 0;
@@ -118,14 +118,14 @@ public final class PanelSupport {
 	 * Server: data kustom (isi + modul) backpack saat terakhir disamakan dengan panel, entah dimuat atau ditulis oleh panel ini.
 	 * Bila data backpack yang sebenarnya berbeda dari ini, berarti ada yang mengubahnya dari luar panel dan panel dimuat ulang.
 	 */
-	private NbtComponent syncedData;
+	private CustomData syncedData;
 	/** Server: salinan isi panel backpack saat terakhir disamakan; dipakai mendeteksi perubahan yang tidak memicu listener. */
 	private final ItemStack[] savedBackpack = emptyStacks(MAX_BACKPACK_SLOTS);
 	/** Server: salinan isi panel Tools Holder saat terakhir disamakan. */
 	private final ItemStack[] savedTools = emptyStacks(TOOL_SLOTS);
 	private boolean reconciling = false;
 
-	public PanelSupport(ScreenHandler handler, PlayerInventory playerInventory, boolean equipment, int playerStart) {
+	public PanelSupport(AbstractContainerMenu handler, Inventory playerInventory, boolean equipment, int playerStart) {
 		this.handler = handler;
 		this.player = playerInventory.player;
 		this.playerInventory = playerInventory;
@@ -147,20 +147,20 @@ public final class PanelSupport {
 		return stacks;
 	}
 
-	private static boolean sameData(NbtComponent a, NbtComponent b) {
+	private static boolean sameData(CustomData a, CustomData b) {
 		return a == b || (a != null && a.equals(b));
 	}
 
 	/** Salin {@code count} slot pertama {@code from} ke {@code to} (salinan, karena stack di panel diubah langsung oleh vanilla). */
-	private static void snapshot(SimpleInventory from, ItemStack[] to, int count) {
+	private static void snapshot(SimpleContainer from, ItemStack[] to, int count) {
 		for (int i = 0; i < count && i < to.length; i++) {
-			to[i] = from.getStack(i).copy();
+			to[i] = from.getItem(i).copy();
 		}
 	}
 
-	private static boolean differs(SimpleInventory inventory, ItemStack[] saved, int count) {
+	private static boolean differs(SimpleContainer inventory, ItemStack[] saved, int count) {
 		for (int i = 0; i < count && i < saved.length; i++) {
-			if (!ItemStack.areEqual(saved[i], inventory.getStack(i))) {
+			if (!ItemStack.matches(saved[i], inventory.getItem(i))) {
 				return true;
 			}
 		}
@@ -172,21 +172,21 @@ public final class PanelSupport {
 	}
 
 	/** True bila {@code handler} adalah salah satu GUI block vanilla yang diberi panel Backpack. */
-	public static boolean isVanillaSupported(ScreenHandler handler) {
-		return handler instanceof CraftingScreenHandler || handler instanceof AbstractFurnaceScreenHandler
-				|| handler instanceof ForgingScreenHandler || handler instanceof GrindstoneScreenHandler
-				|| handler instanceof StonecutterScreenHandler || handler instanceof LoomScreenHandler
-				|| handler instanceof CartographyTableScreenHandler || handler instanceof EnchantmentScreenHandler
-				|| handler instanceof BrewingStandScreenHandler || handler instanceof CrafterScreenHandler
-				|| handler instanceof Generic3x3ContainerScreenHandler || handler instanceof HopperScreenHandler
-				|| handler instanceof GenericContainerScreenHandler || handler instanceof ShulkerBoxScreenHandler
-				|| handler instanceof MerchantScreenHandler || handler instanceof BeaconScreenHandler;
+	public static boolean isVanillaSupported(AbstractContainerMenu handler) {
+		return handler instanceof CraftingMenu || handler instanceof AbstractFurnaceMenu
+				|| handler instanceof ItemCombinerMenu || handler instanceof GrindstoneMenu
+				|| handler instanceof StonecutterMenu || handler instanceof LoomMenu
+				|| handler instanceof CartographyTableMenu || handler instanceof EnchantmentMenu
+				|| handler instanceof BrewingStandMenu || handler instanceof CrafterMenu
+				|| handler instanceof DispenserMenu || handler instanceof HopperMenu
+				|| handler instanceof ChestMenu || handler instanceof ShulkerBoxMenu
+				|| handler instanceof MerchantMenu || handler instanceof BeaconMenu;
 	}
 
 	/** True bila GUI block vanilla ini juga mendapat panel equipment (Anvil, Smithing Table, Grindstone, Enchanting Table). */
-	public static boolean vanillaHasEquipment(ScreenHandler handler) {
-		return handler instanceof AnvilScreenHandler || handler instanceof SmithingScreenHandler
-				|| handler instanceof GrindstoneScreenHandler || handler instanceof EnchantmentScreenHandler;
+	public static boolean vanillaHasEquipment(AbstractContainerMenu handler) {
+		return handler instanceof AnvilMenu || handler instanceof SmithingMenu
+				|| handler instanceof GrindstoneMenu || handler instanceof EnchantmentMenu;
 	}
 
 	/**
@@ -195,13 +195,13 @@ public final class PanelSupport {
 	 * sehingga client punya slot panel sementara server tidak: item tidak bisa ditaruh dan isinya tidak pernah terkirim.
 	 * Di sini panel dipasang bila belum ada; slot baru langsung tersinkron ke client lewat sinkronisasi slot biasa.
 	 */
-	public static void attachVanillaIfMissing(ScreenHandler handler) {
+	public static void attachVanillaIfMissing(AbstractContainerMenu handler) {
 		if (!isVanillaSupported(handler) || ((PanelHost) (Object) handler).workshop_utilities$getPanel() != null) {
 			return;
 		}
 		for (Slot slot : handler.slots) {
-			if (slot.inventory instanceof PlayerInventory inventory) {
-				if (inventory.player.getWorld().isClient) {
+			if (slot.container instanceof Inventory inventory) {
+				if (inventory.player.level().isClientSide()) {
 					return;
 				}
 				LOGGER.warn("[panel] server handler {} belum punya panel, dipasang sekarang", handler.getClass().getSimpleName());
@@ -215,14 +215,14 @@ public final class PanelSupport {
 	 * Pasang panel ke handler vanilla: cari slot inventory pemain, tambahkan slot panel, dan simpan di {@link PanelHost}.
 	 * Dipanggil dari akhir constructor handler. Tidak berbuat apa-apa bila handler tidak punya slot inventory pemain.
 	 */
-	public static void attachVanilla(ScreenHandler handler, boolean equipment) {
+	public static void attachVanilla(AbstractContainerMenu handler, boolean equipment) {
 		PanelHost host = (PanelHost) (Object) handler;
 		if (host.workshop_utilities$getPanel() != null) {
 			return;
 		}
 		for (int i = 0; i < handler.slots.size(); i++) {
 			Slot slot = handler.slots.get(i);
-			if (slot.inventory instanceof PlayerInventory inventory) {
+			if (slot.container instanceof Inventory inventory) {
 				PanelSupport support = new PanelSupport(handler, inventory, equipment, i);
 				support.build();
 				host.workshop_utilities$setPanel(support);
@@ -238,16 +238,16 @@ public final class PanelSupport {
 			for (int i = 0; i < ARMOR_ORDER.length; i++) {
 				invoker().workshop_utilities$addSlot(new ArmorPanelSlot(this.playerInventory, 39 - i, ARMOR_ORDER[i]));
 			}
-			invoker().workshop_utilities$addSlot(new Slot(this.playerInventory, OFFHAND_INVENTORY_INDEX, 0, 0));
+			invoker().workshop_utilities$addSlot(new Slot(this.playerInventory, OFFHAND_INVENTORY_INDEX, 0, 0, Slot.Section.EQUIPMENT));
 			invoker().workshop_utilities$addSlot(new ElytraSlot(new ElytraSlotInventory(this.player), this.player, 0, 0));
 		}
 
-		this.panelBackpack = new SimpleInventory(MAX_BACKPACK_SLOTS);
+		this.panelBackpack = new NotifyingContainer(MAX_BACKPACK_SLOTS);
 		this.backpackStart = this.handler.slots.size();
 		for (int i = 0; i < MAX_BACKPACK_SLOTS; i++) {
 			invoker().workshop_utilities$addSlot(new BackpackPanelSlot(this.panelBackpack, i));
 		}
-		this.panelTools = new SimpleInventory(TOOL_SLOTS);
+		this.panelTools = new NotifyingContainer(TOOL_SLOTS);
 		this.toolsStart = this.handler.slots.size();
 		for (int i = 0; i < TOOL_SLOTS; i++) {
 			invoker().workshop_utilities$addSlot(new ToolPanelSlot(this.panelTools, i));
@@ -256,15 +256,15 @@ public final class PanelSupport {
 
 		// Isi dimuat dulu, baru listener pemantau perubahan dipasang (agar proses memuat tidak ikut menyimpan).
 		refresh();
-		LOGGER.info("[panel] attach {} side={} slots={} equipStart={} backpackStart={} toolsStart={} playerStart={} loaded={} used={}",
-				this.handler.getClass().getSimpleName(), this.player.getWorld().isClient ? "CLIENT" : "SERVER", this.handler.slots.size(),
+		LOGGER.debug("[panel] attach {} side={} slots={} equipStart={} backpackStart={} toolsStart={} playerStart={} loaded={} used={}",
+				this.handler.getClass().getSimpleName(), this.player.level().isClientSide() ? "CLIENT" : "SERVER", this.handler.slots.size(),
 				this.equipStart, this.backpackStart, this.toolsStart, this.playerStart, this.loaded, usedSlots());
-		this.panelBackpack.addListener(sender -> {
+		this.panelBackpack.setChangeListener(() -> {
 			if (!this.bulk) {
 				saveBackpack();
 			}
 		});
-		this.panelTools.addListener(sender -> {
+		this.panelTools.setChangeListener(() -> {
 			if (!this.bulk) {
 				saveTools();
 			}
@@ -306,7 +306,7 @@ public final class PanelSupport {
 	public int toolsUsed() {
 		int used = 0;
 		for (int i = 0; i < TOOL_SLOTS; i++) {
-			if (!this.panelTools.getStack(i).isEmpty()) {
+			if (!this.panelTools.getItem(i).isEmpty()) {
 				used++;
 			}
 		}
@@ -334,7 +334,7 @@ public final class PanelSupport {
 		int used = 0;
 		int count = Math.min(slotCount(), MAX_BACKPACK_SLOTS);
 		for (int i = 0; i < count; i++) {
-			if (!this.panelBackpack.getStack(i).isEmpty()) {
+			if (!this.panelBackpack.getItem(i).isEmpty()) {
 				used++;
 			}
 		}
@@ -357,14 +357,14 @@ public final class PanelSupport {
 	 * Slot yang berubah otomatis terkirim ke client lewat sinkronisasi slot biasa.
 	 */
 	public void refresh() {
-		if (this.panelBackpack == null || this.player.getWorld().isClient || this.reconciling) {
+		if (this.panelBackpack == null || this.player.level().isClientSide() || this.reconciling) {
 			return;
 		}
 		this.reconciling = true;
 		try {
 			ItemStack live = liveBackpack();
 			int want = live.getItem() instanceof BackpackItem item ? item.getTier().slots() : 0;
-			NbtComponent data = want > 0 ? live.get(DataComponentTypes.CUSTOM_DATA) : null;
+			CustomData data = want > 0 ? live.get(DataComponents.CUSTOM_DATA) : null;
 			if (want != this.loaded || !sameData(data, this.syncedData)) {
 				reload(live, want, data);
 			} else if (want > 0) {
@@ -381,27 +381,27 @@ public final class PanelSupport {
 	}
 
 	/** Server: muat ulang seluruh isi panel (backpack + Tools Holder) dari backpack {@code live}. */
-	private void reload(ItemStack live, int want, NbtComponent data) {
+	private void reload(ItemStack live, int want, CustomData data) {
 		this.bulk = true;
 		try {
 			for (int i = 0; i < MAX_BACKPACK_SLOTS; i++) {
-				this.panelBackpack.setStack(i, ItemStack.EMPTY);
+				this.panelBackpack.setItem(i, ItemStack.EMPTY);
 			}
 			for (int i = 0; i < TOOL_SLOTS; i++) {
-				this.panelTools.setStack(i, ItemStack.EMPTY);
+				this.panelTools.setItem(i, ItemStack.EMPTY);
 			}
 			boolean holder = false;
 			if (want > 0) {
-				DefaultedList<ItemStack> contents = DefaultedList.ofSize(want, ItemStack.EMPTY);
-				BackpackData.load(live, contents, this.player.getRegistryManager());
+				NonNullList<ItemStack> contents = NonNullList.withSize(want, ItemStack.EMPTY);
+				BackpackData.load(live, contents, this.player.registryAccess());
 				for (int i = 0; i < want; i++) {
-					this.panelBackpack.setStack(i, contents.get(i));
+					this.panelBackpack.setItem(i, contents.get(i));
 				}
-				BackpackModuleData.State state = BackpackModuleData.load(live, this.player.getRegistryManager());
-				holder = state.items.get(BackpackModuleData.sideIndex(1)).isOf(ModItems.TOOLS_HOLDER_MODULE);
+				BackpackModuleData.State state = BackpackModuleData.load(live, this.player.registryAccess());
+				holder = state.items.get(BackpackModuleData.sideIndex(1)).is(ModItems.TOOLS_HOLDER_MODULE);
 				if (holder) {
 					for (int i = 0; i < TOOL_SLOTS; i++) {
-						this.panelTools.setStack(i, state.items.get(BackpackModuleData.toolIndex(i)));
+						this.panelTools.setItem(i, state.items.get(BackpackModuleData.toolIndex(i)));
 					}
 				}
 			}
@@ -418,7 +418,7 @@ public final class PanelSupport {
 
 	/** Server: tulis isi panel backpack ke item backpack di slot Backpack pemain. */
 	private void saveBackpack() {
-		if (this.player.getWorld().isClient || this.loaded <= 0) {
+		if (this.player.level().isClientSide() || this.loaded <= 0) {
 			return;
 		}
 		BackpackSlotHolder holder = BackpackSlotHolder.of(this.player);
@@ -426,12 +426,12 @@ public final class PanelSupport {
 		if (!(live.getItem() instanceof BackpackItem item) || item.getTier().slots() != this.loaded) {
 			return;
 		}
-		DefaultedList<ItemStack> contents = DefaultedList.ofSize(this.loaded, ItemStack.EMPTY);
+		NonNullList<ItemStack> contents = NonNullList.withSize(this.loaded, ItemStack.EMPTY);
 		for (int i = 0; i < this.loaded; i++) {
-			contents.set(i, this.panelBackpack.getStack(i));
+			contents.set(i, this.panelBackpack.getItem(i));
 		}
-		BackpackData.save(live, contents, this.player.getRegistryManager());
-		this.syncedData = live.get(DataComponentTypes.CUSTOM_DATA);
+		BackpackData.save(live, contents, this.player.registryAccess());
+		this.syncedData = live.get(DataComponents.CUSTOM_DATA);
 		snapshot(this.panelBackpack, this.savedBackpack, this.loaded);
 		// Kirim isi terbaru ke client (tooltip "terisi x/y") dan pemain lain.
 		holder.workshop_utilities$syncBackpackSlot();
@@ -442,7 +442,7 @@ public final class PanelSupport {
 	 * diganti, jadi modul lain, furnace, dan timernya tidak tersentuh.
 	 */
 	private void saveTools() {
-		if (this.player.getWorld().isClient || this.loaded <= 0 || !toolsActive()) {
+		if (this.player.level().isClientSide() || this.loaded <= 0 || !toolsActive()) {
 			return;
 		}
 		BackpackSlotHolder holder = BackpackSlotHolder.of(this.player);
@@ -450,15 +450,15 @@ public final class PanelSupport {
 		if (!(live.getItem() instanceof BackpackItem item) || item.getTier().slots() != this.loaded) {
 			return;
 		}
-		BackpackModuleData.State state = BackpackModuleData.load(live, this.player.getRegistryManager());
-		if (!state.items.get(BackpackModuleData.sideIndex(1)).isOf(ModItems.TOOLS_HOLDER_MODULE)) {
+		BackpackModuleData.State state = BackpackModuleData.load(live, this.player.registryAccess());
+		if (!state.items.get(BackpackModuleData.sideIndex(1)).is(ModItems.TOOLS_HOLDER_MODULE)) {
 			return;
 		}
 		for (int i = 0; i < TOOL_SLOTS; i++) {
-			state.items.set(BackpackModuleData.toolIndex(i), this.panelTools.getStack(i));
+			state.items.set(BackpackModuleData.toolIndex(i), this.panelTools.getItem(i));
 		}
-		BackpackModuleData.save(live, state, this.player.getRegistryManager());
-		this.syncedData = live.get(DataComponentTypes.CUSTOM_DATA);
+		BackpackModuleData.save(live, state, this.player.registryAccess());
+		this.syncedData = live.get(DataComponents.CUSTOM_DATA);
 		snapshot(this.panelTools, this.savedTools, TOOL_SLOTS);
 		holder.workshop_utilities$syncBackpackSlot();
 	}
@@ -477,23 +477,23 @@ public final class PanelSupport {
 	 * Shift-click pada slot equipment (armor, tangan kiri, Elytra) memindahkannya ke inventory pemain, seperti di inventory
 	 * vanilla. Mengembalikan null bila {@code slotIndex} bukan slot equipment (artinya quickMove block berjalan seperti biasa).
 	 */
-	public ItemStack quickMoveEquipment(PlayerEntity who, int slotIndex, int inventoryStart, int hotbarEnd) {
+	public ItemStack quickMoveEquipment(Player who, int slotIndex, int inventoryStart, int hotbarEnd) {
 		if (this.equipStart < 0 || slotIndex < this.equipStart || slotIndex >= this.equipStart + EQUIP_COUNT) {
 			return null;
 		}
 		Slot slot = this.handler.slots.get(slotIndex);
-		if (!slot.hasStack() || !slot.canTakeItems(who)) {
+		if (!slot.hasItem() || !slot.mayPickup(who)) {
 			return ItemStack.EMPTY;
 		}
-		ItemStack stack = slot.getStack();
+		ItemStack stack = slot.getItem();
 		ItemStack original = stack.copy();
 		if (!invoker().workshop_utilities$insertItem(stack, inventoryStart, hotbarEnd, false)) {
 			return ItemStack.EMPTY;
 		}
 		if (stack.isEmpty()) {
-			slot.setStack(ItemStack.EMPTY);
+			slot.set(ItemStack.EMPTY);
 		} else {
-			slot.markDirty();
+			slot.setChanged();
 		}
 		return original;
 	}
@@ -513,7 +513,7 @@ public final class PanelSupport {
 	 * (input furnace, bahan bakar, slot kiri / kanan anvil, dan seterusnya); bila block tidak menerimanya, item pindah ke
 	 * hotbar seperti item inventory biasa. Mengembalikan true bila klik ini sudah ditangani di sini.
 	 */
-	public boolean interceptQuickMove(PlayerEntity who, int slotIndex) {
+	public boolean interceptQuickMove(Player who, int slotIndex) {
 		if (this.playerStart < 0) {
 			return false;
 		}
@@ -521,7 +521,7 @@ public final class PanelSupport {
 			return needsBoundedQuickMove() && boundedQuickMove(who, slotIndex);
 		}
 		Slot slot = this.handler.slots.get(slotIndex);
-		if (!slot.hasStack() || !slot.canTakeItems(who)) {
+		if (!slot.hasItem() || !slot.mayPickup(who)) {
 			return true;
 		}
 		if (this.equipStart >= 0 && slotIndex >= this.equipStart && slotIndex < this.equipStart + EQUIP_COUNT) {
@@ -531,11 +531,11 @@ public final class PanelSupport {
 		Slot real = this.handler.slots.get(this.playerStart);
 		this.handler.slots.set(this.playerStart, slot);
 		try {
-			ItemStack moved = this.handler.quickMove(who, this.playerStart);
+			ItemStack moved = this.handler.quickMoveStack(who, this.playerStart);
 			int guard = 0;
-			while (!moved.isEmpty() && guard++ < 512 && slot.hasStack()
-					&& ItemStack.areItemsAndComponentsEqual(slot.getStack(), moved)) {
-				moved = this.handler.quickMove(who, this.playerStart);
+			while (!moved.isEmpty() && guard++ < 512 && slot.hasItem()
+					&& ItemStack.isSameItemSameComponents(slot.getItem(), moved)) {
+				moved = this.handler.quickMoveStack(who, this.playerStart);
 			}
 		} finally {
 			this.handler.slots.set(this.playerStart, real);
@@ -548,8 +548,8 @@ public final class PanelSupport {
 	 * Hopper, Shulker Box). Handler lain (Dispenser, Crafting Table, Furnace, Merchant, Beacon, dst.) memakai angka tetap sehingga aman dari slot panel.
 	 */
 	private boolean needsBoundedQuickMove() {
-		return this.handler instanceof GenericContainerScreenHandler || this.handler instanceof HopperScreenHandler
-				|| this.handler instanceof ShulkerBoxScreenHandler;
+		return this.handler instanceof ChestMenu || this.handler instanceof HopperMenu
+				|| this.handler instanceof ShulkerBoxMenu;
 	}
 
 	/**
@@ -559,14 +559,14 @@ public final class PanelSupport {
 	 * disembunyikan sementara selama quickMove berjalan (client dan server melakukan hal yang sama, jadi prediksi client tetap
 	 * cocok), lalu dikembalikan. Mengembalikan true bila klik sudah ditangani.
 	 */
-	private boolean boundedQuickMove(PlayerEntity who, int slotIndex) {
+	private boolean boundedQuickMove(Player who, int slotIndex) {
 		List<Slot> slots = this.handler.slots;
 		int keep = this.playerStart + 36;
 		if (slotIndex < 0 || slotIndex >= keep || keep >= slots.size()) {
 			return false;
 		}
 		Slot slot = slots.get(slotIndex);
-		if (!slot.canTakeItems(who)) {
+		if (!slot.mayPickup(who)) {
 			return true;
 		}
 		List<Slot> hidden = new ArrayList<>();
@@ -577,10 +577,10 @@ public final class PanelSupport {
 			slots.remove(i);
 		}
 		try {
-			ItemStack moved = this.handler.quickMove(who, slotIndex);
+			ItemStack moved = this.handler.quickMoveStack(who, slotIndex);
 			int guard = 0;
-			while (!moved.isEmpty() && guard++ < 512 && ItemStack.areItemsAndComponentsEqual(slot.getStack(), moved)) {
-				moved = this.handler.quickMove(who, slotIndex);
+			while (!moved.isEmpty() && guard++ < 512 && ItemStack.isSameItemSameComponents(slot.getItem(), moved)) {
+				moved = this.handler.quickMoveStack(who, slotIndex);
 			}
 		} finally {
 			for (Slot restore : hidden) {
@@ -597,30 +597,31 @@ public final class PanelSupport {
 	private static class ArmorPanelSlot extends Slot {
 		private final EquipmentSlot equipment;
 
-		ArmorPanelSlot(Inventory inventory, int index, EquipmentSlot equipment) {
-			super(inventory, index, 0, 0);
+		ArmorPanelSlot(Container inventory, int index, EquipmentSlot equipment) {
+			super(inventory, index, 0, 0, Slot.Section.EQUIPMENT);
 			this.equipment = equipment;
 		}
 
 		@Override
-		public int getMaxItemCount() {
+		public int getMaxStackSize() {
 			return 1;
 		}
 
 		@Override
-		public boolean canInsert(ItemStack stack) {
-			Equipment armor = Equipment.fromStack(stack);
-			return armor != null && this.equipment == armor.getSlotType();
+		public boolean mayPlace(ItemStack stack) {
+			// Sejak 1.21.2 jenis armor dibaca dari komponen EQUIPPABLE (kelas Equipment sudah dihapus).
+			Equippable equippable = stack.get(DataComponents.EQUIPPABLE);
+			return equippable != null && this.equipment == equippable.slot();
 		}
 
 		@Override
-		public boolean canTakeItems(PlayerEntity player) {
-			ItemStack stack = this.getStack();
+		public boolean mayPickup(Player player) {
+			ItemStack stack = this.getItem();
 			if (!stack.isEmpty() && !player.isCreative()
-					&& EnchantmentHelper.hasAnyEnchantmentsWith(stack, EnchantmentEffectComponentTypes.PREVENT_ARMOR_CHANGE)) {
+					&& EnchantmentHelper.has(stack, EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE)) {
 				return false;
 			}
-			return super.canTakeItems(player);
+			return super.mayPickup(player);
 		}
 	}
 
@@ -628,8 +629,8 @@ public final class PanelSupport {
 	private class BackpackPanelSlot extends Slot {
 		private final int panelIndex;
 
-		BackpackPanelSlot(Inventory inventory, int index) {
-			super(inventory, index, 0, 0);
+		BackpackPanelSlot(Container inventory, int index) {
+			super(inventory, index, 0, 0, Slot.Section.CONTAINER);
 			this.panelIndex = index;
 		}
 
@@ -638,34 +639,34 @@ public final class PanelSupport {
 		}
 
 		@Override
-		public boolean canInsert(ItemStack stack) {
+		public boolean mayPlace(ItemStack stack) {
 			return active() && !(stack.getItem() instanceof BackpackItem);
 		}
 
 		@Override
-		public boolean canTakeItems(PlayerEntity player) {
+		public boolean mayPickup(Player player) {
 			return active();
 		}
 	}
 
 	/** Slot Tools Holder di panel: hanya tools / senjata / sejenisnya (aturan yang sama dengan GUI Backpack), satu item per slot. */
 	private class ToolPanelSlot extends Slot {
-		ToolPanelSlot(Inventory inventory, int index) {
-			super(inventory, index, 0, 0);
+		ToolPanelSlot(Container inventory, int index) {
+			super(inventory, index, 0, 0, Slot.Section.CONTAINER);
 		}
 
 		@Override
-		public boolean canInsert(ItemStack stack) {
+		public boolean mayPlace(ItemStack stack) {
 			return toolsActive() && BackpackScreenHandler.isHoldableTool(stack);
 		}
 
 		@Override
-		public boolean canTakeItems(PlayerEntity player) {
+		public boolean mayPickup(Player player) {
 			return toolsActive();
 		}
 
 		@Override
-		public int getMaxItemCount() {
+		public int getMaxStackSize() {
 			return 1;
 		}
 	}
