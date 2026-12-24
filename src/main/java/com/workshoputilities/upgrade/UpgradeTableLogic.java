@@ -4,14 +4,14 @@ import com.workshoputilities.ModEnchantments;
 import com.workshoputilities.ModItems;
 import com.workshoputilities.backpack.BackpackTier;
 import com.workshoputilities.item.BackpackItem;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.ItemEnchantmentsComponent;
-import net.minecraft.component.type.NbtComponent;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.text.Text;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.Holder;
+import net.minecraft.network.chat.Component;
 
 import java.util.List;
 
@@ -67,17 +67,17 @@ public final class UpgradeTableLogic {
 	 * @param materialCost jumlah bahan di slot kanan yang terpakai
 	 * @param message      keterangan untuk pemain (selalu terisi)
 	 */
-	public record Result(Status status, ItemStack output, int materialCost, Text message) {
-		private static Result of(Status status, Text message) {
+	public record Result(Status status, ItemStack output, int materialCost, Component message) {
+		private static Result of(Status status, Component message) {
 			return new Result(status, ItemStack.EMPTY, 0, message);
 		}
 	}
 
 	public static Result evaluate(ItemStack target, ItemStack material, ItemStack tool) {
 		if (target.isEmpty()) {
-			return Result.of(Status.IDLE, Text.translatable("gui.workshop_utilities.upgrade_table.idle"));
+			return Result.of(Status.IDLE, Component.translatable("gui.workshop_utilities.upgrade_table.idle"));
 		}
-		List<RegistryEntry<Enchantment>> books = ModEnchantments.storedModEnchantments(material);
+		List<Holder<Enchantment>> books = ModEnchantments.storedModEnchantments(material);
 		if (!books.isEmpty()) {
 			return evaluateEnchant(target, material, tool);
 		}
@@ -85,33 +85,33 @@ public final class UpgradeTableLogic {
 			return evaluateBackpack(backpack.getTier(), target, material, tool);
 		}
 		if (material.isEmpty()) {
-			return Result.of(Status.NEED_MATERIAL, Text.translatable("gui.workshop_utilities.upgrade_table.need_book"));
+			return Result.of(Status.NEED_MATERIAL, Component.translatable("gui.workshop_utilities.upgrade_table.need_book"));
 		}
-		return Result.of(Status.WRONG_MATERIAL, Text.translatable("gui.workshop_utilities.upgrade_table.wrong_material"));
+		return Result.of(Status.WRONG_MATERIAL, Component.translatable("gui.workshop_utilities.upgrade_table.wrong_material"));
 	}
 
 	private static Result evaluateEnchant(ItemStack target, ItemStack book, ItemStack tool) {
-		ItemEnchantmentsComponent existing =
-				target.getOrDefault(DataComponentTypes.ENCHANTMENTS, ItemEnchantmentsComponent.DEFAULT);
+		ItemEnchantments existing =
+				target.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
 		// SEMUA enchantment di dalam book dipasang (vanilla maupun buatan mod), bukan hanya yang buatan mod.
 		// Ini yang membuat Fused Enchanted Book (dan book campuran lama) tidak lagi menghilangkan enchantment vanilla.
-		ItemEnchantmentsComponent stored =
-				book.getOrDefault(DataComponentTypes.STORED_ENCHANTMENTS, ItemEnchantmentsComponent.DEFAULT);
+		ItemEnchantments stored =
+				book.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY);
 
-		ItemEnchantmentsComponent.Builder builder = new ItemEnchantmentsComponent.Builder(existing);
+		ItemEnchantments.Mutable builder = new ItemEnchantments.Mutable(existing);
 		boolean changed = false;
-		Text firstDuplicate = null;
-		for (RegistryEntry<Enchantment> entry : stored.getEnchantments()) {
-			Text name = entry.value().description();
+		Component firstDuplicate = null;
+		for (Holder<Enchantment> entry : stored.keySet()) {
+			Component name = entry.value().description();
 			if (!entry.value().isSupportedItem(target)) {
-				return Result.of(Status.UNSUPPORTED, Text.translatable("gui.workshop_utilities.upgrade_table.unsupported", name));
+				return Result.of(Status.UNSUPPORTED, Component.translatable("gui.workshop_utilities.upgrade_table.unsupported", name));
 			}
-			for (RegistryEntry<Enchantment> held : existing.getEnchantments()) {
+			for (Holder<Enchantment> held : existing.keySet()) {
 				if (held.value() == entry.value()) {
 					continue;
 				}
 				if (held.value().exclusiveSet().contains(entry) || entry.value().exclusiveSet().contains(held)) {
-					return Result.of(Status.CONFLICT, Text.translatable("gui.workshop_utilities.upgrade_table.conflict", name));
+					return Result.of(Status.CONFLICT, Component.translatable("gui.workshop_utilities.upgrade_table.conflict", name));
 				}
 			}
 			int bookLevel = Math.max(1, stored.getLevel(entry));
@@ -127,53 +127,53 @@ public final class UpgradeTableLogic {
 			changed = true;
 		}
 		if (!changed) {
-			Text name = firstDuplicate != null ? firstDuplicate : Text.empty();
-			return Result.of(Status.ALREADY_HAS, Text.translatable("gui.workshop_utilities.upgrade_table.already_has", name));
+			Component name = firstDuplicate != null ? firstDuplicate : Component.empty();
+			return Result.of(Status.ALREADY_HAS, Component.translatable("gui.workshop_utilities.upgrade_table.already_has", name));
 		}
-		if (!tool.isOf(ModItems.UPGRADE_TOOL)) {
-			return Result.of(Status.NEED_TOOL, Text.translatable("gui.workshop_utilities.upgrade_table.need_tool"));
+		if (!tool.is(ModItems.UPGRADE_TOOL)) {
+			return Result.of(Status.NEED_TOOL, Component.translatable("gui.workshop_utilities.upgrade_table.need_tool"));
 		}
 
 		ItemStack output = target.copyWithCount(1);
-		output.set(DataComponentTypes.ENCHANTMENTS, builder.build());
+		output.set(DataComponents.ENCHANTMENTS, builder.toImmutable());
 		// Seperti anvil: item ber-Infinite Durability langsung penuh durability-nya.
 		ModEnchantments.restoreIfInfinite(output);
-		return new Result(Status.OK, output, 1, Text.translatable("gui.workshop_utilities.upgrade_table.ready"));
+		return new Result(Status.OK, output, 1, Component.translatable("gui.workshop_utilities.upgrade_table.ready"));
 	}
 
 	private static Result evaluateBackpack(BackpackTier tier, ItemStack backpack, ItemStack material, ItemStack tool) {
 		BackpackTier next = tier.next();
 		if (next == null) {
-			return Result.of(Status.MAX_TIER, Text.translatable("gui.workshop_utilities.upgrade_table.max_tier"));
+			return Result.of(Status.MAX_TIER, Component.translatable("gui.workshop_utilities.upgrade_table.max_tier"));
 		}
 		Item required = tier.upgradeMaterial();
-		Text needs = Text.translatable("gui.workshop_utilities.upgrade_table.need_material",
-				BACKPACK_MATERIAL_COUNT, required.getName());
-		if (material.isEmpty() || (material.isOf(required) && material.getCount() < BACKPACK_MATERIAL_COUNT)) {
+		Component needs = Component.translatable("gui.workshop_utilities.upgrade_table.need_material",
+				BACKPACK_MATERIAL_COUNT, required.getDefaultInstance().getHoverName());
+		if (material.isEmpty() || (material.is(required) && material.getCount() < BACKPACK_MATERIAL_COUNT)) {
 			return Result.of(Status.NEED_MATERIAL, needs);
 		}
-		if (!material.isOf(required)) {
+		if (!material.is(required)) {
 			return Result.of(Status.WRONG_MATERIAL, needs);
 		}
-		if (!tool.isOf(ModItems.UPGRADE_TOOL)) {
-			return Result.of(Status.NEED_TOOL, Text.translatable("gui.workshop_utilities.upgrade_table.need_tool"));
+		if (!tool.is(ModItems.UPGRADE_TOOL)) {
+			return Result.of(Status.NEED_TOOL, Component.translatable("gui.workshop_utilities.upgrade_table.need_tool"));
 		}
 
 		ItemStack output = new ItemStack(ModItems.backpack(next));
 		// Isi tas (data kustom), nama kustom, dan enchantment ikut pindah ke tas baru.
-		NbtComponent data = backpack.get(DataComponentTypes.CUSTOM_DATA);
+		CustomData data = backpack.get(DataComponents.CUSTOM_DATA);
 		if (data != null) {
-			output.set(DataComponentTypes.CUSTOM_DATA, data);
+			output.set(DataComponents.CUSTOM_DATA, data);
 		}
-		Text name = backpack.get(DataComponentTypes.CUSTOM_NAME);
+		Component name = backpack.get(DataComponents.CUSTOM_NAME);
 		if (name != null) {
-			output.set(DataComponentTypes.CUSTOM_NAME, name);
+			output.set(DataComponents.CUSTOM_NAME, name);
 		}
-		ItemEnchantmentsComponent enchantments = backpack.get(DataComponentTypes.ENCHANTMENTS);
+		ItemEnchantments enchantments = backpack.get(DataComponents.ENCHANTMENTS);
 		if (enchantments != null) {
-			output.set(DataComponentTypes.ENCHANTMENTS, enchantments);
+			output.set(DataComponents.ENCHANTMENTS, enchantments);
 		}
 		return new Result(Status.OK, output, BACKPACK_MATERIAL_COUNT,
-				Text.translatable("gui.workshop_utilities.upgrade_table.ready"));
+				Component.translatable("gui.workshop_utilities.upgrade_table.ready"));
 	}
 }

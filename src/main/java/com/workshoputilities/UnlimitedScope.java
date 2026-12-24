@@ -1,7 +1,7 @@
 package com.workshoputilities;
 
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /**
  * Penanda "sedang memakai item" untuk enchantment Unlimited.
@@ -50,7 +50,7 @@ public final class UnlimitedScope {
 
 	/** Wadah kosong yang biasanya muncul sebagai sisa pemakaian (bucket, botol, mangkuk). */
 	public static boolean isEmptyContainer(ItemStack stack) {
-		return stack.isOf(Items.BUCKET) || stack.isOf(Items.GLASS_BOTTLE) || stack.isOf(Items.BOWL);
+		return stack.is(Items.BUCKET) || stack.is(Items.GLASS_BOTTLE) || stack.is(Items.BOWL);
 	}
 
 	public static boolean isInUse() {

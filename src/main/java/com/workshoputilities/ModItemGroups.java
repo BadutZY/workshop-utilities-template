@@ -1,19 +1,19 @@
 package com.workshoputilities;
 
 import com.workshoputilities.backpack.BackpackTier;
-import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.ItemEnchantmentsComponent;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.enchantment.Enchantments;
-import net.minecraft.item.ItemGroup;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 /**
  * Tiga tab creative khusus mod ini, terpisah dari tab vanilla:
@@ -23,64 +23,64 @@ import net.minecraft.util.Identifier;
  * Nama tab ada di folder lang.
  */
 public final class ModItemGroups {
-    public static final ItemGroup MAIN = Registry.register(Registries.ITEM_GROUP,
-            Identifier.of(WorkshopUtilitiesMod.MOD_ID, "main"),
-            FabricItemGroup.builder()
-                    .displayName(Text.translatable("itemGroup.workshop_utilities.main"))
+    public static final CreativeModeTab MAIN = Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB,
+            Identifier.fromNamespaceAndPath(WorkshopUtilitiesMod.MOD_ID, "main"),
+            FabricCreativeModeTab.builder()
+                    .title(Component.translatable("itemGroup.workshop_utilities.main"))
                     .icon(() -> new ItemStack(ModBlocks.UNCRAFTING_TABLE))
-                    .entries((context, entries) -> {
-                        entries.add(ModBlocks.UNCRAFTING_TABLE);
-                        entries.add(ModBlocks.DISENCHANTING_TABLE);
-                        entries.add(ModBlocks.UPGRADE_TABLE);
-                        entries.add(ModBlocks.UPGRADE_ENCHANTING_TABLE);
+                    .displayItems((params, output) -> {
+                        output.accept(ModBlocks.UNCRAFTING_TABLE);
+                        output.accept(ModBlocks.DISENCHANTING_TABLE);
+                        output.accept(ModBlocks.UPGRADE_TABLE);
+                        output.accept(ModBlocks.UPGRADE_ENCHANTING_TABLE);
                     })
                     .build());
 
-    public static final ItemGroup BOOKS = Registry.register(Registries.ITEM_GROUP,
-            Identifier.of(WorkshopUtilitiesMod.MOD_ID, "books"),
-            FabricItemGroup.builder()
-                    .displayName(Text.translatable("itemGroup.workshop_utilities.books"))
+    public static final CreativeModeTab BOOKS = Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB,
+            Identifier.fromNamespaceAndPath(WorkshopUtilitiesMod.MOD_ID, "books"),
+            FabricCreativeModeTab.builder()
+                    .title(Component.translatable("itemGroup.workshop_utilities.books"))
                     .icon(() -> new ItemStack(ModItems.UPGRADE_BOOK))
-                    .entries((context, entries) -> {
-                        entries.add(ModItems.UPGRADE_ENCHANTED);
-                        entries.add(ModItems.UPGRADE_BOOK);
-                        entries.add(ModItems.UPGRADE_TOOL);
+                    .displayItems((params, output) -> {
+                        output.accept(ModItems.UPGRADE_ENCHANTED);
+                        output.accept(ModItems.UPGRADE_BOOK);
+                        output.accept(ModItems.UPGRADE_TOOL);
                         // Fused Enchanted Book contoh (vanilla + mod) agar bisa dicoba di Creative.
-                        context.lookup().getOptionalWrapper(RegistryKeys.ENCHANTMENT).ifPresent(wrapper -> {
-                            ItemEnchantmentsComponent.Builder fused =
-                                    new ItemEnchantmentsComponent.Builder(ItemEnchantmentsComponent.DEFAULT);
-                            wrapper.getOptional(ModEnchantments.INFINITE_DURABILITY).ifPresent(e -> fused.add(e, 1));
-                            wrapper.getOptional(Enchantments.MENDING).ifPresent(e -> fused.add(e, 1));
-                            wrapper.getOptional(Enchantments.UNBREAKING).ifPresent(e -> fused.add(e, 3));
+                        params.holders().lookup(Registries.ENCHANTMENT).ifPresent(wrapper -> {
+                            ItemEnchantments.Mutable fused =
+                                    new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+                            wrapper.get(ModEnchantments.INFINITE_DURABILITY).ifPresent(e -> fused.set(e, 1));
+                            wrapper.get(Enchantments.MENDING).ifPresent(e -> fused.set(e, 1));
+                            wrapper.get(Enchantments.UNBREAKING).ifPresent(e -> fused.set(e, 3));
                             ItemStack book = new ItemStack(ModItems.FUSED_ENCHANTED_BOOK);
-                            book.set(DataComponentTypes.STORED_ENCHANTMENTS, fused.build());
-                            entries.add(book);
+                            book.set(DataComponents.STORED_ENCHANTMENTS, fused.toImmutable());
+                            output.accept(book);
                         });
                         // Enchanted book untuk semua enchantment buatan mod ini.
-                        for (RegistryKey<Enchantment> key : ModEnchantments.UPGRADE_OPTIONS) {
-                            context.lookup().getOptionalWrapper(RegistryKeys.ENCHANTMENT)
-                                    .flatMap(wrapper -> wrapper.getOptional(key))
-                                    .ifPresent(entry -> entries.add(ModEnchantments.createBook(entry)));
+                        for (ResourceKey<Enchantment> key : ModEnchantments.UPGRADE_OPTIONS) {
+                            params.holders().lookup(Registries.ENCHANTMENT)
+                                    .flatMap(wrapper -> wrapper.get(key))
+                                    .ifPresent(entry -> output.accept(ModEnchantments.createBook(entry)));
                         }
                     })
                     .build());
 
-    public static final ItemGroup BACKPACKS = Registry.register(Registries.ITEM_GROUP,
-            Identifier.of(WorkshopUtilitiesMod.MOD_ID, "backpacks"),
-            FabricItemGroup.builder()
-                    .displayName(Text.translatable("itemGroup.workshop_utilities.backpacks"))
+    public static final CreativeModeTab BACKPACKS = Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB,
+            Identifier.fromNamespaceAndPath(WorkshopUtilitiesMod.MOD_ID, "backpacks"),
+            FabricCreativeModeTab.builder()
+                    .title(Component.translatable("itemGroup.workshop_utilities.backpacks"))
                     .icon(() -> new ItemStack(ModItems.backpack(BackpackTier.SMALL)))
-                    .entries((context, entries) -> {
+                    .displayItems((params, output) -> {
                         for (BackpackTier tier : BackpackTier.values()) {
-                            entries.add(ModItems.backpack(tier));
+                            output.accept(ModItems.backpack(tier));
                         }
-                        entries.add(ModItems.CRAFTING_MODULE);
-                        entries.add(ModItems.FURNACE_MODULE);
-                        entries.add(ModItems.BLAST_FURNACE_MODULE);
-                        entries.add(ModItems.SMOKER_MODULE);
-                        entries.add(ModItems.UNCRAFTING_MODULE);
-                        entries.add(ModItems.BED_MODULE);
-                        entries.add(ModItems.TOOLS_HOLDER_MODULE);
+                        output.accept(ModItems.CRAFTING_MODULE);
+                        output.accept(ModItems.FURNACE_MODULE);
+                        output.accept(ModItems.BLAST_FURNACE_MODULE);
+                        output.accept(ModItems.SMOKER_MODULE);
+                        output.accept(ModItems.UNCRAFTING_MODULE);
+                        output.accept(ModItems.BED_MODULE);
+                        output.accept(ModItems.TOOLS_HOLDER_MODULE);
                     })
                     .build());
 

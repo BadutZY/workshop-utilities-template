@@ -29,4 +29,13 @@ public class ArcaneDisplay extends BasicDisplay {
 	public CategoryIdentifier<?> getCategoryIdentifier() {
 		return this.category;
 	}
+
+	/**
+	 * REI 17 mewajibkan method ini. Display kita hanya dibuat di client dari data ArcaneCompat dan tidak pernah
+	 * dikirim lewat jaringan atau disimpan, jadi tidak butuh serializer (null = tidak bisa diserialisasi).
+	 */
+	@Override
+	public me.shedaniel.rei.api.common.display.DisplaySerializer<? extends me.shedaniel.rei.api.common.display.Display> getSerializer() {
+		return null;
+	}
 }

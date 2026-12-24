@@ -5,25 +5,25 @@ import com.workshoputilities.ModItems;
 import com.workshoputilities.client.BackpackScreen;
 import com.workshoputilities.client.PanelController;
 import com.workshoputilities.client.PanelHandledScreen;
-import net.minecraft.client.gui.screen.ingame.CraftingScreen;
-import net.minecraft.client.gui.screen.ingame.FurnaceScreen;
-import net.minecraft.client.gui.screen.ingame.BlastFurnaceScreen;
-import net.minecraft.client.gui.screen.ingame.SmokerScreen;
-import net.minecraft.client.gui.screen.ingame.AnvilScreen;
-import net.minecraft.client.gui.screen.ingame.SmithingScreen;
-import net.minecraft.client.gui.screen.ingame.GrindstoneScreen;
-import net.minecraft.client.gui.screen.ingame.StonecutterScreen;
-import net.minecraft.client.gui.screen.ingame.LoomScreen;
-import net.minecraft.client.gui.screen.ingame.CartographyTableScreen;
-import net.minecraft.client.gui.screen.ingame.EnchantmentScreen;
-import net.minecraft.client.gui.screen.ingame.BrewingStandScreen;
-import net.minecraft.client.gui.screen.ingame.CrafterScreen;
-import net.minecraft.client.gui.screen.ingame.Generic3x3ContainerScreen;
-import net.minecraft.client.gui.screen.ingame.GenericContainerScreen;
-import net.minecraft.client.gui.screen.ingame.HopperScreen;
-import net.minecraft.client.gui.screen.ingame.BeaconScreen;
-import net.minecraft.client.gui.screen.ingame.MerchantScreen;
-import net.minecraft.client.gui.screen.ingame.ShulkerBoxScreen;
+import net.minecraft.client.gui.screens.inventory.CraftingScreen;
+import net.minecraft.client.gui.screens.inventory.FurnaceScreen;
+import net.minecraft.client.gui.screens.inventory.BlastFurnaceScreen;
+import net.minecraft.client.gui.screens.inventory.SmokerScreen;
+import net.minecraft.client.gui.screens.inventory.AnvilScreen;
+import net.minecraft.client.gui.screens.inventory.SmithingScreen;
+import net.minecraft.client.gui.screens.inventory.GrindstoneScreen;
+import net.minecraft.client.gui.screens.inventory.StonecutterScreen;
+import net.minecraft.client.gui.screens.inventory.LoomScreen;
+import net.minecraft.client.gui.screens.inventory.CartographyTableScreen;
+import net.minecraft.client.gui.screens.inventory.EnchantmentScreen;
+import net.minecraft.client.gui.screens.inventory.BrewingStandScreen;
+import net.minecraft.client.gui.screens.inventory.CrafterScreen;
+import net.minecraft.client.gui.screens.inventory.DispenserScreen;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
+import net.minecraft.client.gui.screens.inventory.HopperScreen;
+import net.minecraft.client.gui.screens.inventory.BeaconScreen;
+import net.minecraft.client.gui.screens.inventory.MerchantScreen;
+import net.minecraft.client.gui.screens.inventory.ShulkerBoxScreen;
 import com.workshoputilities.client.UncraftingScreen;
 import com.workshoputilities.client.DisenchantingScreen;
 import com.workshoputilities.client.UpgradeEnchantingScreen;
@@ -38,7 +38,7 @@ import me.shedaniel.rei.api.common.category.CategoryIdentifier;
 import me.shedaniel.rei.api.common.entry.EntryIngredient;
 import me.shedaniel.rei.api.common.util.EntryIngredients;
 import me.shedaniel.rei.api.common.util.EntryStacks;
-import net.minecraft.item.ItemStack;
+import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -85,7 +85,8 @@ public class ArcaneReiPlugin implements REIClientPlugin {
 
 	@Override
 	public void registerDisplays(DisplayRegistry registry) {
-		try {
+		// Tiap bagian dibungkus sendiri-sendiri: bila satu bagian gagal, bagian lain (mis. halaman Guide) tetap terdaftar.
+		safely("Uncrafting", () -> {
 			for (ArcaneCompat.UncraftEntry entry : ArcaneCompat.uncraftEntries()) {
 				List<EntryIngredient> inputs = List.of(EntryIngredients.of(entry.input()));
 				List<EntryIngredient> outputs = new ArrayList<>();
@@ -96,35 +97,51 @@ public class ArcaneReiPlugin implements REIClientPlugin {
 				}
 				registry.add(new ArcaneDisplay(UNCRAFTING, inputs, outputs, entry));
 			}
+		});
 
+		safely("Dis-Enchanting", () -> {
 			for (ArcaneCompat.DisenchantEntry entry : ArcaneCompat.disenchantEntries()) {
 				List<EntryIngredient> inputs = List.of(EntryIngredients.of(entry.tool()));
 				List<EntryIngredient> outputs = List.of(EntryIngredients.of(entry.plain()), EntryIngredients.of(entry.book()));
 				registry.add(new ArcaneDisplay(DISENCHANTING, inputs, outputs, entry));
 			}
+		});
 
+		safely("Upgrade Table (Enchant)", () -> {
 			for (ArcaneCompat.UpgradeEntry entry : ArcaneCompat.enchantUpgradeEntries()) {
 				registry.add(upgradeDisplay(UPGRADE_ENCHANT, entry));
 			}
+		});
+		safely("Upgrade Table (Backpack)", () -> {
 			for (ArcaneCompat.UpgradeEntry entry : ArcaneCompat.backpackUpgradeEntries()) {
 				registry.add(upgradeDisplay(UPGRADE_BACKPACK, entry));
 			}
+		});
 
+		safely("Upgrade Enchanting Table", () -> {
 			for (ArcaneCompat.UpgradeBookEntry entry : ArcaneCompat.upgradeBookEntries()) {
 				List<EntryIngredient> inputs = List.of(EntryIngredients.of(entry.book()), EntryIngredients.of(entry.catalyst()));
 				List<EntryIngredient> outputs = List.of(EntryIngredients.of(entry.result()));
 				registry.add(new ArcaneDisplay(UPGRADE_BOOK, inputs, outputs, entry));
 			}
+		});
 
+		safely("Guide", () -> {
 			for (ArcaneCompat.InfoEntry entry : ArcaneCompat.infoEntries()) {
 				EntryIngredient subjects = EntryIngredients.ofItemStacks(entry.subjects());
 				for (ReiCategories.InfoPage page : ReiCategories.paginate(entry)) {
 					registry.add(new ArcaneDisplay(INFO, List.of(subjects), List.of(subjects), page));
 				}
 			}
+		});
+	}
+
+	/** Kegagalan plugin kita tidak boleh sampai merusak REI atau game, dan tidak boleh membuang bagian lain. */
+	private static void safely(String section, Runnable action) {
+		try {
+			action.run();
 		} catch (RuntimeException e) {
-			// Kegagalan plugin kita tidak boleh sampai merusak REI atau game.
-			LOGGER.error("Gagal mendaftarkan display Workshop Utilities ke REI", e);
+			LOGGER.error("Gagal mendaftarkan display Workshop Utilities ke REI (bagian: {})", section, e);
 		}
 	}
 
@@ -165,9 +182,9 @@ public class ArcaneReiPlugin implements REIClientPlugin {
 		registry.exclusionZones().register(EnchantmentScreen.class, screen -> vanillaZones(screen));
 		registry.exclusionZones().register(BrewingStandScreen.class, screen -> vanillaZones(screen));
 		registry.exclusionZones().register(CrafterScreen.class, screen -> vanillaZones(screen));
-		registry.exclusionZones().register(Generic3x3ContainerScreen.class, screen -> vanillaZones(screen));
+		registry.exclusionZones().register(DispenserScreen.class, screen -> vanillaZones(screen));
 		registry.exclusionZones().register(HopperScreen.class, screen -> vanillaZones(screen));
-		registry.exclusionZones().register(GenericContainerScreen.class, screen -> vanillaZones(screen));
+		registry.exclusionZones().register(ContainerScreen.class, screen -> vanillaZones(screen));
 		registry.exclusionZones().register(ShulkerBoxScreen.class, screen -> vanillaZones(screen));
 		registry.exclusionZones().register(MerchantScreen.class, screen -> vanillaZones(screen));
 		registry.exclusionZones().register(BeaconScreen.class, screen -> vanillaZones(screen));

@@ -9,20 +9,22 @@ import com.workshoputilities.screen.DisenchantingScreenHandler;
 import com.workshoputilities.screen.UpgradeEnchantingScreenHandler;
 import com.workshoputilities.uncraft.UncraftRecipes;
 import com.workshoputilities.upgrade.UpgradeTableLogic;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.ItemEnchantmentsComponent;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import net.minecraft.world.World;
+import net.minecraft.client.Minecraft;
+import net.minecraft.locale.Language;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.Holder;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -79,22 +81,22 @@ public final class ArcaneCompat {
 	}
 
 	/** Halaman penjelasan "bagaimana ini bekerja" untuk satu atau beberapa item. */
-	public record InfoEntry(List<ItemStack> subjects, List<Text> lines) {
+	public record InfoEntry(List<ItemStack> subjects, List<Component> lines) {
 	}
 
 	private ArcaneCompat() {
 	}
 
 	public static Identifier id(String path) {
-		return Identifier.of(MOD_ID, path);
+		return Identifier.fromNamespaceAndPath(MOD_ID, path);
 	}
 
-	private static World world() {
-		return MinecraftClient.getInstance().world;
+	private static Level world() {
+		return Minecraft.getInstance().level;
 	}
 
-	private static Optional<RegistryEntry.Reference<Enchantment>> lookup(World world, RegistryKey<Enchantment> key) {
-		return world.getRegistryManager().get(RegistryKeys.ENCHANTMENT).getEntry(key);
+	private static Optional<Holder.Reference<Enchantment>> lookup(Level world, ResourceKey<Enchantment> key) {
+		return world.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(key);
 	}
 
 	// ------------------------------------------------------------------------------------------------------------
@@ -102,12 +104,19 @@ public final class ArcaneCompat {
 	// ------------------------------------------------------------------------------------------------------------
 
 	public static List<UncraftEntry> uncraftEntries() {
-		World world = world();
+		Level world = world();
 		List<UncraftEntry> list = new ArrayList<>();
 		if (world == null) {
 			return list;
 		}
-		for (UncraftRecipes.Preview preview : UncraftRecipes.listPreviews(world)) {
+		// Sejak 1.21.2 client tidak lagi menyimpan resep crafting; di singleplayer resep dibaca dari integrated server.
+		// (Di server multiplayer daftar ini kosong karena client memang tidak menerima resepnya.)
+		MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+		Level source = server != null ? server.getLevel(world.dimension()) : world;
+		if (source == null) {
+			return list;
+		}
+		for (UncraftRecipes.Preview preview : UncraftRecipes.listPreviews(source)) {
 			list.add(new UncraftEntry(preview.input(), preview.grid()));
 		}
 		return list;
@@ -118,15 +127,15 @@ public final class ArcaneCompat {
 	// ------------------------------------------------------------------------------------------------------------
 
 	public static List<DisenchantEntry> disenchantEntries() {
-		World world = world();
+		Level world = world();
 		List<DisenchantEntry> list = new ArrayList<>();
 		if (world == null) {
 			return list;
 		}
 
 		// 1) Satu contoh per enchantment buatan mod: item contoh ter-enchant -> item polos + enchanted book berisi enchantment itu.
-		for (RegistryKey<Enchantment> key : ModEnchantments.UPGRADE_OPTIONS) {
-			Optional<RegistryEntry.Reference<Enchantment>> entry = lookup(world, key);
+		for (ResourceKey<Enchantment> key : ModEnchantments.UPGRADE_OPTIONS) {
+			Optional<Holder.Reference<Enchantment>> entry = lookup(world, key);
 			if (entry.isEmpty()) {
 				continue;
 			}
@@ -141,26 +150,26 @@ public final class ArcaneCompat {
 		}
 
 		// 2) Contoh vanilla (Sharpness V) dan contoh campuran vanilla + mod -> Fused Enchanted Book.
-		Optional<RegistryEntry.Reference<Enchantment>> sharpness =
-				lookup(world, RegistryKey.of(RegistryKeys.ENCHANTMENT, Identifier.of("minecraft", "sharpness")));
+		Optional<Holder.Reference<Enchantment>> sharpness =
+				lookup(world, ResourceKey.create(Registries.ENCHANTMENT, Identifier.fromNamespaceAndPath("minecraft", "sharpness")));
 		if (sharpness.isPresent()) {
 			ItemStack plain = new ItemStack(Items.DIAMOND_SWORD);
-			ItemEnchantmentsComponent.Builder vanilla = new ItemEnchantmentsComponent.Builder(ItemEnchantmentsComponent.DEFAULT);
-			vanilla.add(sharpness.get(), 5);
-			ItemEnchantmentsComponent vanillaOnly = vanilla.build();
+			ItemEnchantments.Mutable vanilla = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+			vanilla.set(sharpness.get(), 5);
+			ItemEnchantments vanillaOnly = vanilla.toImmutable();
 			ItemStack tool = plain.copy();
-			tool.set(DataComponentTypes.ENCHANTMENTS, vanillaOnly);
+			tool.set(DataComponents.ENCHANTMENTS, vanillaOnly);
 			list.add(new DisenchantEntry(tool, plain, ModEnchantments.createDisenchantBook(vanillaOnly),
 					DisenchantingScreenHandler.calculateLevels(tool), false));
 
-			Optional<RegistryEntry.Reference<Enchantment>> lifesteal = lookup(world, ModEnchantments.LIFESTEAL);
+			Optional<Holder.Reference<Enchantment>> lifesteal = lookup(world, ModEnchantments.LIFESTEAL);
 			if (lifesteal.isPresent()) {
-				ItemEnchantmentsComponent.Builder mixed = new ItemEnchantmentsComponent.Builder(ItemEnchantmentsComponent.DEFAULT);
-				mixed.add(sharpness.get(), 5);
-				mixed.add(lifesteal.get(), 1);
-				ItemEnchantmentsComponent mixedComponent = mixed.build();
+				ItemEnchantments.Mutable mixed = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+				mixed.set(sharpness.get(), 5);
+				mixed.set(lifesteal.get(), 1);
+				ItemEnchantments mixedComponent = mixed.toImmutable();
 				ItemStack mixedTool = plain.copy();
-				mixedTool.set(DataComponentTypes.ENCHANTMENTS, mixedComponent);
+				mixedTool.set(DataComponents.ENCHANTMENTS, mixedComponent);
 				list.add(new DisenchantEntry(mixedTool, plain, ModEnchantments.createDisenchantBook(mixedComponent),
 						DisenchantingScreenHandler.calculateLevels(mixedTool), true));
 			}
@@ -174,13 +183,13 @@ public final class ArcaneCompat {
 
 	/** Upgrade Table mode Enchant: item yang cocok + book buatan mod + Upgrade Tool -> item ter-enchant. */
 	public static List<UpgradeEntry> enchantUpgradeEntries() {
-		World world = world();
+		Level world = world();
 		List<UpgradeEntry> list = new ArrayList<>();
 		if (world == null) {
 			return list;
 		}
-		for (RegistryKey<Enchantment> key : ModEnchantments.UPGRADE_OPTIONS) {
-			Optional<RegistryEntry.Reference<Enchantment>> entry = lookup(world, key);
+		for (ResourceKey<Enchantment> key : ModEnchantments.UPGRADE_OPTIONS) {
+			Optional<Holder.Reference<Enchantment>> entry = lookup(world, key);
 			if (entry.isEmpty()) {
 				continue;
 			}
@@ -224,13 +233,13 @@ public final class ArcaneCompat {
 	// ------------------------------------------------------------------------------------------------------------
 
 	public static List<UpgradeBookEntry> upgradeBookEntries() {
-		World world = world();
+		Level world = world();
 		List<UpgradeBookEntry> list = new ArrayList<>();
 		if (world == null) {
 			return list;
 		}
-		for (RegistryKey<Enchantment> key : ModEnchantments.UPGRADE_OPTIONS) {
-			Optional<RegistryEntry.Reference<Enchantment>> entry = lookup(world, key);
+		for (ResourceKey<Enchantment> key : ModEnchantments.UPGRADE_OPTIONS) {
+			Optional<Holder.Reference<Enchantment>> entry = lookup(world, key);
 			if (entry.isEmpty()) {
 				continue;
 			}
@@ -278,19 +287,21 @@ public final class ArcaneCompat {
 
 		// Satu halaman per enchanted book buatan mod. Teksnya memakai terjemahan tooltip yang sudah ada
 		// (tooltip.workshop_utilities.<nama>.desc.1 / .desc.2 / .applies), jadi tidak ada teks ganda yang harus dirawat.
-		World world = world();
+		Level world = world();
 		if (world != null) {
-			for (RegistryKey<Enchantment> key : ModEnchantments.UPGRADE_OPTIONS) {
-				Optional<RegistryEntry.Reference<Enchantment>> entry = lookup(world, key);
+			for (ResourceKey<Enchantment> key : ModEnchantments.UPGRADE_OPTIONS) {
+				Optional<Holder.Reference<Enchantment>> entry = lookup(world, key);
 				if (entry.isEmpty()) {
 					continue;
 				}
-				String name = key.getValue().getPath();
-				List<Text> lines = new ArrayList<>();
-				lines.add(Text.translatable("tooltip." + MOD_ID + "." + name + ".desc.1"));
-				lines.add(Text.translatable("tooltip." + MOD_ID + "." + name + ".desc.2"));
-				lines.add(Text.translatable("tooltip." + MOD_ID + "." + name + ".applies"));
-				lines.add(Text.translatable("compat." + MOD_ID + ".book_how"));
+				String name = key.identifier().getPath();
+				List<Component> lines = new ArrayList<>();
+				// Jumlah baris deskripsi berbeda per enchantment (desc.1, desc.2, ...): hanya baris yang ada di lang yang ditampilkan.
+				for (int i = 1; i <= 8 && Language.getInstance().has("tooltip." + MOD_ID + "." + name + ".desc." + i); i++) {
+					lines.add(Component.translatable("tooltip." + MOD_ID + "." + name + ".desc." + i));
+				}
+				lines.add(Component.translatable("tooltip." + MOD_ID + "." + name + ".applies"));
+				lines.add(Component.translatable("compat." + MOD_ID + ".book_how"));
 				list.add(new InfoEntry(List.of(ModEnchantments.createBook(entry.get())), lines));
 			}
 		}
@@ -298,9 +309,9 @@ public final class ArcaneCompat {
 	}
 
 	private static InfoEntry info(List<ItemStack> subjects, String name, int lineCount) {
-		List<Text> lines = new ArrayList<>();
+		List<Component> lines = new ArrayList<>();
 		for (int i = 1; i <= lineCount; i++) {
-			lines.add(Text.translatable("compat." + MOD_ID + ".info." + name + "." + i));
+			lines.add(Component.translatable("compat." + MOD_ID + ".info." + name + "." + i));
 		}
 		return new InfoEntry(subjects, lines);
 	}
@@ -310,11 +321,11 @@ public final class ArcaneCompat {
 	// ------------------------------------------------------------------------------------------------------------
 
 	/** Salinan item yang diberi enchantment ini pada level tertentu (tanpa mengubah item aslinya). */
-	private static ItemStack enchanted(ItemStack base, RegistryEntry<Enchantment> entry, int level) {
+	private static ItemStack enchanted(ItemStack base, Holder<Enchantment> entry, int level) {
 		ItemStack copy = base.copy();
-		ItemEnchantmentsComponent.Builder builder = new ItemEnchantmentsComponent.Builder(ItemEnchantmentsComponent.DEFAULT);
-		builder.add(entry, level);
-		copy.set(DataComponentTypes.ENCHANTMENTS, builder.build());
+		ItemEnchantments.Mutable builder = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+		builder.set(entry, level);
+		copy.set(DataComponents.ENCHANTMENTS, builder.toImmutable());
 		return copy;
 	}
 
@@ -322,9 +333,9 @@ public final class ArcaneCompat {
 	 * Item yang bisa dipasangi enchantment ini, memakai aturan enchantment itu sendiri ({@code isSupportedItem}),
 	 * jadi ikut benar bila tag item diubah datapack atau mod lain menambah tool/armor baru.
 	 */
-	private static List<ItemStack> targetsFor(RegistryEntry<Enchantment> entry) {
+	private static List<ItemStack> targetsFor(Holder<Enchantment> entry) {
 		List<ItemStack> targets = new ArrayList<>();
-		if (entry.matchesKey(ModEnchantments.UNLIMITED)) {
+		if (entry.is(ModEnchantments.UNLIMITED)) {
 			for (Item item : UNLIMITED_EXAMPLES) {
 				ItemStack stack = new ItemStack(item);
 				if (entry.value().isSupportedItem(stack)) {
@@ -333,7 +344,7 @@ public final class ArcaneCompat {
 			}
 			return targets;
 		}
-		for (Item item : Registries.ITEM) {
+		for (Item item : BuiltInRegistries.ITEM) {
 			if (item == Items.AIR) {
 				continue;
 			}

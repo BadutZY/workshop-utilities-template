@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "workshop_utilities:item/blast_furnace_module"
+  }
+}

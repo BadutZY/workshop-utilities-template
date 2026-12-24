@@ -1,16 +1,17 @@
 package com.workshoputilities;
 
+import com.mojang.serialization.MapCodec;
 import com.workshoputilities.recipe.BackpackUpgradeRecipe;
-import net.minecraft.recipe.RecipeSerializer;
-import net.minecraft.recipe.SpecialRecipeSerializer;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.util.Identifier;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.Identifier;
 
 public final class ModRecipes {
 	public static final RecipeSerializer<BackpackUpgradeRecipe> BACKPACK_UPGRADE = Registry.register(
-			Registries.RECIPE_SERIALIZER, Identifier.of(WorkshopUtilitiesMod.MOD_ID, "backpack_upgrade"),
-			new SpecialRecipeSerializer<>(BackpackUpgradeRecipe::new));
+			BuiltInRegistries.RECIPE_SERIALIZER, Identifier.fromNamespaceAndPath(WorkshopUtilitiesMod.MOD_ID, "backpack_upgrade"),
+			new RecipeSerializer<>(MapCodec.unit(BackpackUpgradeRecipe.INSTANCE), StreamCodec.unit(BackpackUpgradeRecipe.INSTANCE)));
 
 	private ModRecipes() {
 	}

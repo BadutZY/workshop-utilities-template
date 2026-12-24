@@ -30,7 +30,7 @@ public class WorkshopUtilitiesMod implements ModInitializer {
 		Lifesteal.init();
 		FloorSleep.init();
 		// Tombol "buka backpack yang dipakai" (client mengirim, server membuka GUI tas di slot Backpack).
-		PayloadTypeRegistry.playC2S().register(OpenBackpackPayload.ID, OpenBackpackPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(OpenBackpackPayload.ID, OpenBackpackPayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(OpenBackpackPayload.ID,
 				(payload, context) -> BackpackItem.openWorn(context.player()));
 		ServerTickEvents.START_SERVER_TICK.register(server -> {

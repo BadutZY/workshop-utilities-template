@@ -1,10 +1,10 @@
 package com.workshoputilities.mixin;
 
 import com.workshoputilities.item.BackpackItem;
-import net.minecraft.item.ItemStack;
-import net.minecraft.recipe.ShapedRecipe;
-import net.minecraft.recipe.input.CraftingRecipeInput;
-import net.minecraft.world.World;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -19,14 +19,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(ShapedRecipe.class)
 public abstract class ShapedRecipeMixin {
 	@Inject(method = "matches", at = @At("HEAD"), cancellable = true)
-	private void workshop_utilities$noBackpackUpgradeInCraftingGrid(CraftingRecipeInput input, World world,
+	private void workshop_utilities$noBackpackUpgradeInCraftingGrid(CraftingInput input, Level world,
 			CallbackInfoReturnable<Boolean> cir) {
 		ShapedRecipe self = (ShapedRecipe) (Object) this;
-		if (!(self.getResult(world.getRegistryManager()).getItem() instanceof BackpackItem)) {
+		if (!(self.assemble(input).getItem() instanceof BackpackItem)) {
 			return;
 		}
-		for (int i = 0; i < input.getSize(); i++) {
-			ItemStack stack = input.getStackInSlot(i);
+		for (int i = 0; i < input.size(); i++) {
+			ItemStack stack = input.getItem(i);
 			if (stack.getItem() instanceof BackpackItem) {
 				cir.setReturnValue(false);
 				return;

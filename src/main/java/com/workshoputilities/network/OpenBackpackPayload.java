@@ -1,20 +1,20 @@
 package com.workshoputilities.network;
 
 import com.workshoputilities.WorkshopUtilitiesMod;
-import net.minecraft.network.RegistryByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.packet.CustomPayload;
-import net.minecraft.util.Identifier;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
 
 /** Client -> server: pemain menekan tombol "buka backpack yang dipakai" (tanpa data tambahan). */
-public record OpenBackpackPayload() implements CustomPayload {
-	public static final CustomPayload.Id<OpenBackpackPayload> ID =
-			new CustomPayload.Id<>(Identifier.of(WorkshopUtilitiesMod.MOD_ID, "open_backpack"));
-	public static final PacketCodec<RegistryByteBuf, OpenBackpackPayload> CODEC =
-			PacketCodec.unit(new OpenBackpackPayload());
+public record OpenBackpackPayload() implements CustomPacketPayload {
+	public static final CustomPacketPayload.Type<OpenBackpackPayload> ID =
+			new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(WorkshopUtilitiesMod.MOD_ID, "open_backpack"));
+	public static final StreamCodec<RegistryFriendlyByteBuf, OpenBackpackPayload> CODEC =
+			StreamCodec.unit(new OpenBackpackPayload());
 
 	@Override
-	public CustomPayload.Id<? extends CustomPayload> getId() {
+	public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
 		return ID;
 	}
 }

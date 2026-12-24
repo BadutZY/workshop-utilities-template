@@ -4,7 +4,8 @@ import com.workshoputilities.client.PanelController;
 import com.workshoputilities.client.PanelScreenAccess;
 import com.workshoputilities.client.PanelHandledScreen;
 import com.workshoputilities.screen.PanelSupport;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -19,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * membuat {@link PanelController} saat GUI di-init dan meneruskan klik / seret / lepas mouse ke scrollbar panel.
  * Roda mouse ditangani lewat event Fabric (lihat WorkshopUtilitiesClient). GUI block mod sendiri tidak terpengaruh.
  */
-@Mixin(HandledScreen.class)
+@Mixin(AbstractContainerScreen.class)
 public abstract class HandledScreenPanelMixin implements PanelScreenAccess {
 	@Unique
 	private PanelController workshop_utilities$controller;
@@ -31,7 +32,7 @@ public abstract class HandledScreenPanelMixin implements PanelScreenAccess {
 
 	@Inject(method = "init()V", at = @At("TAIL"))
 	private void workshop_utilities$initPanel(CallbackInfo ci) {
-		HandledScreen<?> self = (HandledScreen<?>) (Object) this;
+		AbstractContainerScreen<?> self = (AbstractContainerScreen<?>) (Object) this;
 		if (this.workshop_utilities$controller != null) {
 			this.workshop_utilities$controller.dispose();
 			this.workshop_utilities$controller = null;
@@ -39,7 +40,7 @@ public abstract class HandledScreenPanelMixin implements PanelScreenAccess {
 		if (self instanceof PanelHandledScreen<?>) {
 			return;
 		}
-		PanelSupport support = PanelController.supportOf(self.getScreenHandler());
+		PanelSupport support = PanelController.supportOf(self.getMenu());
 		if (support == null) {
 			return;
 		}
@@ -48,31 +49,30 @@ public abstract class HandledScreenPanelMixin implements PanelScreenAccess {
 		this.workshop_utilities$controller.init();
 	}
 
-	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
-	private void workshop_utilities$panelClicked(double mouseX, double mouseY, int button, CallbackInfoReturnable<Boolean> cir) {
-		if (this.workshop_utilities$controller != null && this.workshop_utilities$controller.mouseClicked(mouseX, mouseY, button)) {
+	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true, require = 0)
+	private void workshop_utilities$panelClicked(MouseButtonEvent click, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
+		if (this.workshop_utilities$controller != null && this.workshop_utilities$controller.mouseClicked(click.x(), click.y(), click.button())) {
 			cir.setReturnValue(true);
 		}
 	}
 
-	@Inject(method = "mouseDragged", at = @At("HEAD"), cancellable = true)
-	private void workshop_utilities$panelDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY,
-			CallbackInfoReturnable<Boolean> cir) {
-		if (this.workshop_utilities$controller != null && this.workshop_utilities$controller.mouseDragged(mouseY)) {
+	@Inject(method = "mouseDragged", at = @At("HEAD"), cancellable = true, require = 0)
+	private void workshop_utilities$panelDragged(MouseButtonEvent click, double deltaX, double deltaY, CallbackInfoReturnable<Boolean> cir) {
+		if (this.workshop_utilities$controller != null && this.workshop_utilities$controller.mouseDragged(click.y())) {
 			cir.setReturnValue(true);
 		}
 	}
 
-	@Inject(method = "mouseReleased", at = @At("HEAD"), cancellable = true)
-	private void workshop_utilities$panelReleased(double mouseX, double mouseY, int button, CallbackInfoReturnable<Boolean> cir) {
-		if (this.workshop_utilities$controller != null && this.workshop_utilities$controller.mouseReleased(button)) {
+	@Inject(method = "mouseReleased", at = @At("HEAD"), cancellable = true, require = 0)
+	private void workshop_utilities$panelReleased(MouseButtonEvent click, CallbackInfoReturnable<Boolean> cir) {
+		if (this.workshop_utilities$controller != null && this.workshop_utilities$controller.mouseReleased(click.button())) {
 			cir.setReturnValue(true);
 		}
 	}
 
 	/** Metode vanilla (diakses lewat shadow supaya override milik subclass, mis. CraftingScreen / AbstractFurnaceScreen, tetap dipakai). */
 	@Shadow
-	protected abstract boolean isClickOutsideBounds(double mouseX, double mouseY, int left, int top, int button);
+	protected abstract boolean hasClickedOutside(double mouseX, double mouseY);
 
 	/**
 	 * Klik di panel / tombol bukan klik di luar GUI (kalau tidak, item yang diambil dari panel malah terbuang: vanilla mengubah
@@ -84,18 +84,17 @@ public abstract class HandledScreenPanelMixin implements PanelScreenAccess {
 	 * terbuang saat diklik. Dengan cara ini semua GUI vanilla, termasuk yang meng-override, tercakup.
 	 */
 	@Redirect(method = {"mouseClicked", "mouseReleased"},
-			at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screen/ingame/HandledScreen;isClickOutsideBounds(DDIII)Z"))
-	private boolean workshop_utilities$clickOutsideBounds(HandledScreen<?> instance, double mouseX, double mouseY, int left, int top,
-			int button) {
+			at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/inventory/AbstractContainerScreen;hasClickedOutside(DD)Z"), require = 0)
+	private boolean workshop_utilities$clickOutsideBounds(AbstractContainerScreen<?> instance, double mouseX, double mouseY) {
 		if (this.workshop_utilities$controller != null && this.workshop_utilities$controller.isOverExtraArea(mouseX, mouseY)) {
 			return false;
 		}
-		return this.isClickOutsideBounds(mouseX, mouseY, left, top, button);
+		return this.hasClickedOutside(mouseX, mouseY);
 	}
 
 	/** Jaring cadangan untuk GUI yang tidak meng-override isClickOutsideBounds (alur utama ada di {@link #workshop_utilities$clickOutsideBounds}). */
-	@Inject(method = "isClickOutsideBounds", at = @At("HEAD"), cancellable = true)
-	private void workshop_utilities$panelOutside(double mouseX, double mouseY, int left, int top, int button,
+	@Inject(method = "hasClickedOutside", at = @At("HEAD"), cancellable = true, require = 0)
+	private void workshop_utilities$panelOutside(double mouseX, double mouseY,
 			CallbackInfoReturnable<Boolean> cir) {
 		if (this.workshop_utilities$controller != null && this.workshop_utilities$controller.isOverExtraArea(mouseX, mouseY)) {
 			cir.setReturnValue(false);

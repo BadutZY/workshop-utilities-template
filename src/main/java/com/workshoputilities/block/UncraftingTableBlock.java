@@ -1,39 +1,32 @@
 package com.workshoputilities.block;
 
-import com.mojang.serialization.MapCodec;
 import com.workshoputilities.screen.UncraftingScreenHandler;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.screen.ScreenHandlerContext;
-import net.minecraft.screen.SimpleNamedScreenHandlerFactory;
-import net.minecraft.text.Text;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
 
 public class UncraftingTableBlock extends Block {
-	public static final MapCodec<UncraftingTableBlock> CODEC = createCodec(UncraftingTableBlock::new);
-	private static final Text TITLE = Text.translatable("container.workshop_utilities.uncrafting_table");
+	private static final Component TITLE = Component.translatable("container.workshop_utilities.uncrafting_table");
 
-	public UncraftingTableBlock(Settings settings) {
+	public UncraftingTableBlock(Properties settings) {
 		super(settings);
 	}
 
 	@Override
-	public MapCodec<? extends Block> getCodec() {
-		return CODEC;
-	}
-
-	@Override
-	public ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, BlockHitResult hit) {
-		if (world.isClient) {
-			return ActionResult.SUCCESS;
+	public InteractionResult useWithoutItem(BlockState state, Level world, BlockPos pos, Player player, BlockHitResult hit) {
+		if (world.isClientSide()) {
+			return InteractionResult.SUCCESS;
 		}
-		player.openHandledScreen(new SimpleNamedScreenHandlerFactory(
-				(syncId, inventory, p) -> new UncraftingScreenHandler(syncId, inventory, ScreenHandlerContext.create(world, pos)),
+		player.openMenu(new SimpleMenuProvider(
+				(syncId, inventory, p) -> new UncraftingScreenHandler(syncId, inventory, ContainerLevelAccess.create(world, pos)),
 				TITLE));
-		return ActionResult.CONSUME;
+		return InteractionResult.CONSUME;
 	}
 }

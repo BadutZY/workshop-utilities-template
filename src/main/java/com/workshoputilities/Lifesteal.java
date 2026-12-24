@@ -1,9 +1,9 @@
 package com.workshoputilities;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.damage.DamageSource;
-import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.server.level.ServerPlayer;
 
 /**
  * Lifesteal (sword dan axe): setiap kali pemain membunuh makhluk dengan serangan langsung memakai senjata
@@ -24,14 +24,14 @@ public final class Lifesteal {
 	}
 
 	private static void onDeath(LivingEntity victim, DamageSource source) {
-		if (victim.getWorld().isClient) {
+		if (victim.level().isClientSide()) {
 			return;
 		}
 		// Hanya pembunuhan langsung oleh pemain (bukan panah/api/petir), dan bukan bunuh diri.
-		if (!(source.getAttacker() instanceof ServerPlayerEntity player) || source.getSource() != player || player == victim) {
+		if (!(source.getEntity() instanceof ServerPlayer player) || source.getDirectEntity() != player || player == victim) {
 			return;
 		}
-		if (player.isSpectator() || !player.isAlive() || !ModEnchantments.hasLifesteal(player.getMainHandStack())) {
+		if (player.isSpectator() || !player.isAlive() || !ModEnchantments.hasLifesteal(player.getMainHandItem())) {
 			return;
 		}
 		int hearts = MIN_HEARTS + player.getRandom().nextInt(MAX_HEARTS - MIN_HEARTS + 1);

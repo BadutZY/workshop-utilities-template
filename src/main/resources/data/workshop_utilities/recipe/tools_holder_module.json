@@ -2,21 +2,11 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "key": {
-    "I": {
-      "item": "minecraft:iron_ingot"
-    },
-    "S": {
-      "item": "minecraft:stick"
-    },
-    "R": {
-      "item": "minecraft:redstone"
-    },
-    "C": {
-      "item": "minecraft:chest"
-    },
-    "L": {
-      "item": "minecraft:leather"
-    }
+    "I": "minecraft:iron_ingot",
+    "S": "minecraft:stick",
+    "R": "minecraft:redstone",
+    "C": "minecraft:chest",
+    "L": "minecraft:leather"
   },
   "pattern": [
     "ISI",

@@ -1,14 +1,14 @@
 package com.workshoputilities;
 
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.recipe.RecipeEntry;
-import net.minecraft.recipe.RecipeType;
-import net.minecraft.recipe.SmeltingRecipe;
-import net.minecraft.recipe.input.SingleStackRecipeInput;
-import net.minecraft.server.world.ServerWorld;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.SmeltingRecipe;
+import net.minecraft.world.item.crafting.SingleRecipeInput;
+import net.minecraft.server.level.ServerLevel;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,16 +27,16 @@ public final class AutoSmelt {
 	private AutoSmelt() {
 	}
 
-	public static List<ItemStack> apply(ServerWorld world, BlockState state, ItemStack tool, List<ItemStack> drops) {
+	public static List<ItemStack> apply(ServerLevel world, BlockState state, ItemStack tool, List<ItemStack> drops) {
 		if (drops.isEmpty() || !ModEnchantments.hasAutoSmelt(tool) || !ToolEnchantments.isOre(state)) {
 			return drops;
 		}
 		Item ownItem = state.getBlock().asItem();
-		boolean debris = state.isOf(Blocks.ANCIENT_DEBRIS);
+		boolean debris = state.is(Blocks.ANCIENT_DEBRIS);
 		List<ItemStack> result = new ArrayList<>(drops.size());
 		for (ItemStack drop : drops) {
 			// Drop berupa block ore itu sendiri = Silk Touch; biarkan. Ancient debris selalu menjatuhkan dirinya sendiri.
-			if (drop.isEmpty() || (drop.isOf(ownItem) && !debris)) {
+			if (drop.isEmpty() || (drop.is(ownItem) && !debris)) {
 				result.add(drop);
 				continue;
 			}
@@ -45,18 +45,19 @@ public final class AutoSmelt {
 		return result;
 	}
 
-	private static ItemStack smelt(ServerWorld world, ItemStack drop) {
-		Optional<RecipeEntry<SmeltingRecipe>> match =
-				world.getRecipeManager().getFirstMatch(RecipeType.SMELTING, new SingleStackRecipeInput(drop), world);
+	private static ItemStack smelt(ServerLevel world, ItemStack drop) {
+		SingleRecipeInput input = new SingleRecipeInput(drop);
+		Optional<RecipeHolder<SmeltingRecipe>> match =
+				world.recipeAccess().getRecipeFor(RecipeType.SMELTING, input, world);
 		if (match.isEmpty()) {
 			return drop;
 		}
-		ItemStack output = match.get().value().getResult(world.getRegistryManager());
+		ItemStack output = match.get().value().assemble(input);
 		if (output.isEmpty()) {
 			return drop;
 		}
 		ItemStack smelted = output.copy();
-		smelted.setCount(Math.min(smelted.getMaxCount(), output.getCount() * drop.getCount()));
+		smelted.setCount(Math.min(smelted.getMaxStackSize(), output.getCount() * drop.getCount()));
 		return smelted;
 	}
 }

@@ -3,17 +3,19 @@ package com.workshoputilities.uncraft;
 import com.workshoputilities.backpack.BackpackData;
 import com.workshoputilities.backpack.BackpackModuleData;
 import com.workshoputilities.item.BackpackItem;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.recipe.CraftingRecipe;
-import net.minecraft.recipe.Ingredient;
-import net.minecraft.recipe.RecipeEntry;
-import net.minecraft.recipe.RecipeType;
-import net.minecraft.recipe.ShapedRecipe;
-import net.minecraft.recipe.ShapelessRecipe;
-import net.minecraft.recipe.input.CraftingRecipeInput;
-import net.minecraft.registry.Registries;
-import net.minecraft.world.World;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.ShapelessRecipe;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.Holder;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -23,6 +25,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -44,7 +47,7 @@ public final class UncraftRecipes {
 	private UncraftRecipes() {
 	}
 
-	public static List<Option> find(World world, ItemStack input) {
+	public static List<Option> find(Level world, ItemStack input) {
 		if (input.isEmpty()) {
 			return List.of();
 		}
@@ -54,18 +57,13 @@ public final class UncraftRecipes {
 			return List.of();
 		}
 
-		List<RecipeEntry<CraftingRecipe>> entries =
-				new ArrayList<>(world.getRecipeManager().listAllOfType(RecipeType.CRAFTING));
-		entries.sort(Comparator.comparing((RecipeEntry<CraftingRecipe> e) -> e.id().toString()));
-
 		Map<String, Option> unique = new LinkedHashMap<>();
-		for (RecipeEntry<CraftingRecipe> entry : entries) {
-			CraftingRecipe recipe = entry.value();
+		for (CraftingRecipe recipe : craftingRecipes(world)) {
 			// Resep "special" (firework, map clone, dye armor, dll) tidak punya bahan tetap, jadi dilewati.
 			if (!(recipe instanceof ShapedRecipe) && !(recipe instanceof ShapelessRecipe)) {
 				continue;
 			}
-			ItemStack result = recipe.getResult(world.getRegistryManager());
+			ItemStack result = resultOf(recipe);
 			if (result.isEmpty() || result.getItem() != input.getItem()) {
 				continue;
 			}
@@ -95,18 +93,13 @@ public final class UncraftRecipes {
 	 * {@link #find}: hanya resep shaped/shapeless maksimal 3x3, resep special dan resep yang menyisakan item dilewati.
 	 * Hanya dipakai untuk tampilan (REI/JEI); logika uncrafting di GUI tidak berubah.
 	 */
-	public static List<Preview> listPreviews(World world) {
-		List<RecipeEntry<CraftingRecipe>> entries =
-				new ArrayList<>(world.getRecipeManager().listAllOfType(RecipeType.CRAFTING));
-		entries.sort(Comparator.comparing((RecipeEntry<CraftingRecipe> e) -> e.id().toString()));
-
+	public static List<Preview> listPreviews(Level world) {
 		Map<String, Preview> unique = new LinkedHashMap<>();
-		for (RecipeEntry<CraftingRecipe> entry : entries) {
-			CraftingRecipe recipe = entry.value();
+		for (CraftingRecipe recipe : craftingRecipes(world)) {
 			if (!(recipe instanceof ShapedRecipe) && !(recipe instanceof ShapelessRecipe)) {
 				continue;
 			}
-			ItemStack result = recipe.getResult(world.getRegistryManager());
+			ItemStack result = resultOf(recipe);
 			if (result.isEmpty()) {
 				continue;
 			}
@@ -118,36 +111,72 @@ public final class UncraftRecipes {
 		return new ArrayList<>(unique.values());
 	}
 
+	/**
+	 * Semua resep crafting, terurut menurut id. Sejak 1.21.2 resep hanya ada di server (RecipeManager); client tidak
+	 * lagi menyimpan resep crafting, jadi dunia client mengembalikan daftar kosong (lihat ArcaneCompat untuk REI/JEI).
+	 */
+	private static List<CraftingRecipe> craftingRecipes(Level world) {
+		List<CraftingRecipe> list = new ArrayList<>();
+		if (!(world instanceof ServerLevel serverWorld)) {
+			return list;
+		}
+		List<Map.Entry<String, CraftingRecipe>> entries = new ArrayList<>();
+		for (RecipeHolder<?> entry : serverWorld.recipeAccess().getRecipes()) {
+			if (entry.value() instanceof CraftingRecipe crafting) {
+				entries.add(Map.entry(entry.id().identifier().toString(), crafting));
+			}
+		}
+		entries.sort(Map.Entry.comparingByKey());
+		for (Map.Entry<String, CraftingRecipe> entry : entries) {
+			list.add(entry.getValue());
+		}
+		return list;
+	}
+
+	/** Hasil resep shaped/shapeless tidak bergantung pada isi grid, jadi cukup di-craft dengan grid kosong (getResult dihapus di 1.21.2). */
+	private static ItemStack resultOf(CraftingRecipe recipe) {
+		return recipe.assemble(CraftingInput.of(1, 1, List.of(ItemStack.EMPTY)));
+	}
+
+	/** Susunan bahan sebuah resep: lebar, tinggi, dan isi tiap sel (kosong = Optional.empty). */
+	private record Layout(int width, int height, boolean shaped, List<Optional<Ingredient>> cells) {
+	}
+
+	private static Layout layoutOf(CraftingRecipe recipe) {
+		if (recipe instanceof ShapedRecipe shapedRecipe) {
+			return new Layout(shapedRecipe.getWidth(), shapedRecipe.getHeight(), true, shapedRecipe.getIngredients());
+		}
+		List<Optional<Ingredient>> cells = new ArrayList<>();
+		for (Ingredient ingredient : recipe.placementInfo().ingredients()) {
+			cells.add(Optional.of(ingredient));
+		}
+		return new Layout(cells.size(), 1, false, cells);
+	}
+
 	private static Preview buildPreview(CraftingRecipe recipe, ItemStack result) {
 		try {
-			List<Ingredient> ingredients = recipe.getIngredients();
-			boolean shaped = recipe instanceof ShapedRecipe;
-			int width;
-			int height;
+			Layout layout = layoutOf(recipe);
+			List<Optional<Ingredient>> ingredients = layout.cells();
+			boolean shaped = layout.shaped();
+			int width = layout.width();
+			int height = layout.height();
 			if (shaped) {
-				ShapedRecipe shapedRecipe = (ShapedRecipe) recipe;
-				width = shapedRecipe.getWidth();
-				height = shapedRecipe.getHeight();
 				if (width > 3 || height > 3 || ingredients.size() != width * height) {
 					return null;
 				}
-			} else {
-				width = ingredients.size();
-				height = 1;
-				if (width == 0 || width > 9) {
-					return null;
-				}
+			} else if (width == 0 || width > 9) {
+				return null;
 			}
 
 			Item target = result.getItem();
 			Map<String, List<ItemStack>> groups = new LinkedHashMap<>();
 			List<String> slotKeys = new ArrayList<>();
-			for (Ingredient ingredient : ingredients) {
-				if (ingredient.isEmpty()) {
+			for (Optional<Ingredient> cell : ingredients) {
+				if (cell.isEmpty()) {
 					slotKeys.add(null);
 					continue;
 				}
-				List<ItemStack> candidates = candidates(ingredient, target);
+				List<ItemStack> candidates = candidates(cell.get(), target);
 				if (candidates.isEmpty()) {
 					return null;
 				}
@@ -161,8 +190,8 @@ public final class UncraftRecipes {
 			for (String slotKey : slotKeys) {
 				chosen.add(slotKey == null ? ItemStack.EMPTY : groups.get(slotKey).get(0).copy());
 			}
-			CraftingRecipeInput recipeInput = CraftingRecipeInput.create(width, height, chosen);
-			for (ItemStack remainder : recipe.getRemainder(recipeInput)) {
+			CraftingInput recipeInput = CraftingInput.of(width, height, chosen);
+			for (ItemStack remainder : CraftingRecipe.defaultCraftingReminder(recipeInput)) {
 				if (!remainder.isEmpty()) {
 					return null;
 				}
@@ -192,7 +221,7 @@ public final class UncraftRecipes {
 	}
 
 	private static String previewKey(Preview preview) {
-		StringBuilder builder = new StringBuilder(Registries.ITEM.getId(preview.input().getItem()).toString())
+		StringBuilder builder = new StringBuilder(BuiltInRegistries.ITEM.getKey(preview.input().getItem()).toString())
 				.append('x').append(preview.input().getCount());
 		for (List<ItemStack> cell : preview.grid()) {
 			builder.append('|').append(cell.isEmpty() ? "_" : groupKey(cell));
@@ -208,34 +237,28 @@ public final class UncraftRecipes {
 	 */
 	private static List<Option> build(CraftingRecipe recipe, ItemStack result, Item target) {
 		try {
-			List<Ingredient> ingredients = recipe.getIngredients();
-			boolean shaped = recipe instanceof ShapedRecipe;
-			int width;
-			int height;
+			Layout layout = layoutOf(recipe);
+			List<Optional<Ingredient>> ingredients = layout.cells();
+			boolean shaped = layout.shaped();
+			int width = layout.width();
+			int height = layout.height();
 			if (shaped) {
-				ShapedRecipe shapedRecipe = (ShapedRecipe) recipe;
-				width = shapedRecipe.getWidth();
-				height = shapedRecipe.getHeight();
 				if (width > 3 || height > 3 || ingredients.size() != width * height) {
 					return List.of();
 				}
-			} else {
-				width = ingredients.size();
-				height = 1;
-				if (width == 0 || width > 9) {
-					return List.of();
-				}
+			} else if (width == 0 || width > 9) {
+				return List.of();
 			}
 
 			// Kelompokkan bahan: tiap kelompok = himpunan item kandidat yang sama.
 			Map<String, List<ItemStack>> groups = new LinkedHashMap<>();
 			List<String> slotKeys = new ArrayList<>();
-			for (Ingredient ingredient : ingredients) {
-				if (ingredient.isEmpty()) {
+			for (Optional<Ingredient> cell : ingredients) {
+				if (cell.isEmpty()) {
 					slotKeys.add(null);
 					continue;
 				}
-				List<ItemStack> candidates = candidates(ingredient, target);
+				List<ItemStack> candidates = candidates(cell.get(), target);
 				// Resep yang hanya bisa memakai hasilnya sendiri sebagai bahan dilewati (mencegah loop).
 				if (candidates.isEmpty()) {
 					return List.of();
@@ -272,9 +295,9 @@ public final class UncraftRecipes {
 				}
 
 				// Resep yang menyisakan item (mis. ember dari kue) dilewati agar tidak bisa dipakai menduplikasi item.
-				CraftingRecipeInput recipeInput = CraftingRecipeInput.create(width, height, chosen);
+				CraftingInput recipeInput = CraftingInput.of(width, height, chosen);
 				boolean hasRemainder = false;
-				for (ItemStack remainder : recipe.getRemainder(recipeInput)) {
+				for (ItemStack remainder : CraftingRecipe.defaultCraftingReminder(recipeInput)) {
 					if (!remainder.isEmpty()) {
 						hasRemainder = true;
 						break;
@@ -306,21 +329,22 @@ public final class UncraftRecipes {
 	private static List<ItemStack> candidates(Ingredient ingredient, Item target) {
 		Set<Item> seen = new HashSet<>();
 		List<ItemStack> list = new ArrayList<>();
-		for (ItemStack stack : ingredient.getMatchingStacks()) {
+		for (Holder<Item> entry : (Iterable<Holder<Item>>) ingredient.items()::iterator) {
+			ItemStack stack = new ItemStack(entry.value());
 			if (stack.isEmpty() || stack.getItem() == target || !seen.add(stack.getItem())) {
 				continue;
 			}
-			list.add(stack.copyWithCount(1));
+			list.add(stack);
 		}
-		String targetPath = Registries.ITEM.getId(target).getPath();
+		String targetPath = BuiltInRegistries.ITEM.getKey(target).getPath();
 		// List.sort bersifat stabil: yang skornya sama tetap berurutan seperti di registry (oak lebih dulu).
-		list.sort(Comparator.comparingInt((ItemStack st) -> -score(Registries.ITEM.getId(st.getItem()).getPath(), targetPath)));
+		list.sort(Comparator.comparingInt((ItemStack st) -> -score(BuiltInRegistries.ITEM.getKey(st.getItem()).getPath(), targetPath)));
 		return list;
 	}
 
 	private static String groupKey(List<ItemStack> candidates) {
 		return candidates.stream()
-				.map(s -> Registries.ITEM.getId(s.getItem()).toString())
+				.map(s -> BuiltInRegistries.ITEM.getKey(s.getItem()).toString())
 				.sorted()
 				.collect(Collectors.joining("|"));
 	}
@@ -339,7 +363,7 @@ public final class UncraftRecipes {
 
 	private static String key(Option option) {
 		return option.grid().stream()
-				.map(s -> s.isEmpty() ? "_" : Registries.ITEM.getId(s.getItem()).toString())
+				.map(s -> s.isEmpty() ? "_" : BuiltInRegistries.ITEM.getKey(s.getItem()).toString())
 				.collect(Collectors.joining(",")) + "x" + option.resultCount();
 	}
 }

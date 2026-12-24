@@ -1,7 +1,7 @@
 package com.workshoputilities.screen;
 
 /**
- * Dipasang ke {@link net.minecraft.screen.ScreenHandler} lewat mixin: menyimpan {@link PanelSupport} untuk GUI vanilla
+ * Dipasang ke {@link net.minecraft.world.inventory.AbstractContainerMenu} lewat mixin: menyimpan {@link PanelSupport} untuk GUI vanilla
  * (Crafting Table, Furnace, Anvil, dst.) yang diberi panel Backpack. Bernilai null untuk handler lain.
  */
 public interface PanelHost {

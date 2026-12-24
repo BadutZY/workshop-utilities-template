@@ -6,25 +6,23 @@ import com.workshoputilities.ModEnchantments;
 import com.workshoputilities.ModItems;
 import com.workshoputilities.ModScreenHandlers;
 import com.workshoputilities.block.UpgradeEnchantingTableBlock;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.inventory.Inventory;
-import net.minecraft.inventory.SimpleInventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registry;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.screen.ArrayPropertyDelegate;
-import net.minecraft.screen.PropertyDelegate;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.ScreenHandlerContext;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.Holder;
+import net.minecraft.world.inventory.SimpleContainerData;
+import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.Component;
 
 import java.util.Optional;
 
@@ -62,77 +60,77 @@ public class UpgradeEnchantingScreenHandler extends PanelScreenHandler {
 	private static final int INV_END = 30;
 	private static final int HOTBAR_END = 39;
 
-	private final ScreenHandlerContext context;
-	private final Inventory input;
-	private final Inventory output;
-	private final PropertyDelegate properties = new ArrayPropertyDelegate(1);
+	private final ContainerLevelAccess context;
+	private final Container input;
+	private final Container output;
+	private final ContainerData properties = new SimpleContainerData(1);
 
-	public UpgradeEnchantingScreenHandler(int syncId, PlayerInventory playerInventory) {
-		this(syncId, playerInventory, ScreenHandlerContext.EMPTY);
+	public UpgradeEnchantingScreenHandler(int syncId, Inventory playerInventory) {
+		this(syncId, playerInventory, ContainerLevelAccess.NULL);
 	}
 
-	public UpgradeEnchantingScreenHandler(int syncId, PlayerInventory playerInventory, ScreenHandlerContext context) {
+	public UpgradeEnchantingScreenHandler(int syncId, Inventory playerInventory, ContainerLevelAccess context) {
 		super(ModScreenHandlers.UPGRADE_ENCHANTING, syncId);
 		this.context = context;
-		this.input = new SimpleInventory(2) {
+		this.input = new SimpleContainer(2) {
 			@Override
-			public void markDirty() {
-				super.markDirty();
-				UpgradeEnchantingScreenHandler.this.onContentChanged(this);
+			public void setChanged() {
+				super.setChanged();
+				UpgradeEnchantingScreenHandler.this.slotsChanged(this);
 			}
 		};
-		this.output = new SimpleInventory(1) {
+		this.output = new SimpleContainer(1) {
 			@Override
-			public void markDirty() {
-				super.markDirty();
-				UpgradeEnchantingScreenHandler.this.onContentChanged(this);
+			public void setChanged() {
+				super.setChanged();
+				UpgradeEnchantingScreenHandler.this.slotsChanged(this);
 			}
 		};
 
-		this.addSlot(new Slot(this.input, 0, INPUT_X, INPUT_Y) {
+		this.addSlot(new Slot(this.input, 0, INPUT_X, INPUT_Y, Slot.Section.INPUT) {
 			@Override
-			public boolean canInsert(ItemStack stack) {
-				return stack.isOf(ModItems.UPGRADE_BOOK);
+			public boolean mayPlace(ItemStack stack) {
+				return stack.is(ModItems.UPGRADE_BOOK);
 			}
 
 			@Override
-			public int getMaxItemCount() {
+			public int getMaxStackSize() {
 				return 1;
 			}
 		});
-		this.addSlot(new Slot(this.output, 0, OUTPUT_X, OUTPUT_Y) {
+		this.addSlot(new Slot(this.output, 0, OUTPUT_X, OUTPUT_Y, Slot.Section.RESULT) {
 			@Override
-			public boolean canInsert(ItemStack stack) {
+			public boolean mayPlace(ItemStack stack) {
 				return false;
 			}
 		});
-		this.addSlot(new Slot(this.input, 1, MATERIAL_X, MATERIAL_Y) {
+		this.addSlot(new Slot(this.input, 1, MATERIAL_X, MATERIAL_Y, Slot.Section.SECOND_INPUT) {
 			@Override
-			public boolean canInsert(ItemStack stack) {
-				return stack.isOf(ModItems.UPGRADE_ENCHANTED);
+			public boolean mayPlace(ItemStack stack) {
+				return stack.is(ModItems.UPGRADE_ENCHANTED);
 			}
 
 			@Override
-			public int getMaxItemCount() {
+			public int getMaxStackSize() {
 				return 1;
 			}
 		});
 		for (int row = 0; row < 3; row++) {
 			for (int col = 0; col < 9; col++) {
-				this.addSlot(new Slot(playerInventory, col + row * 9 + 9, 8 + col * 18, INVENTORY_Y + row * 18));
+				this.addSlot(new Slot(playerInventory, col + row * 9 + 9, 8 + col * 18, INVENTORY_Y + row * 18, Slot.Section.INVENTORY));
 			}
 		}
 		for (int col = 0; col < 9; col++) {
-			this.addSlot(new Slot(playerInventory, col, 8 + col * 18, HOTBAR_Y));
+			this.addSlot(new Slot(playerInventory, col, 8 + col * 18, HOTBAR_Y, Slot.Section.HOTBAR));
 		}
 		// Panel tambahan di samping GUI (backpack + equipment); ditaruh paling akhir agar nomor slot di atas tidak bergeser.
 		this.addPanelSlots(playerInventory, false);
-		this.addProperties(this.properties);
+		this.addDataSlots(this.properties);
 		updateBookshelves();
 	}
 
 	/** Biaya level XP untuk Upgrade Book yang sedang ada di slot input. Creative selalu gratis (0). */
-	public static int levelCostFor(PlayerEntity player, ItemStack stack) {
+	public static int levelCostFor(Player player, ItemStack stack) {
 		if (player.isCreative()) {
 			return 0;
 		}
@@ -145,60 +143,60 @@ public class UpgradeEnchantingScreenHandler extends PanelScreenHandler {
 	}
 
 	private void updateBookshelves() {
-		this.context.run((world, pos) -> {
-			if (!world.isClient) {
+		this.context.execute((world, pos) -> {
+			if (!world.isClientSide()) {
 				this.properties.set(0, UpgradeEnchantingTableBlock.countBookshelves(world, pos));
 			}
 		});
 	}
 
 	@Override
-	public void sendContentUpdates() {
+	public void broadcastChanges() {
 		// Dihitung ulang tiap tick selama GUI terbuka, jadi menaruh/mengambil bookshelf langsung terasa.
 		updateBookshelves();
-		super.sendContentUpdates();
+		super.broadcastChanges();
 	}
 
 	@Override
-	public boolean onButtonClick(PlayerEntity player, int id) {
+	public boolean clickMenuButton(Player player, int id) {
 		if (id < 0 || id >= ModEnchantments.UPGRADE_OPTIONS.size()) {
 			return false;
 		}
-		ItemStack stack = this.input.getStack(0);
-		if (!stack.isOf(ModItems.UPGRADE_BOOK) || !this.output.getStack(0).isEmpty()) {
+		ItemStack stack = this.input.getItem(0);
+		if (!stack.is(ModItems.UPGRADE_BOOK) || !this.output.getItem(0).isEmpty()) {
 			return false;
 		}
-		if (!this.input.getStack(1).isOf(ModItems.UPGRADE_ENCHANTED)) {
-			if (!player.getWorld().isClient) {
-				player.sendMessage(Text.translatable("message.workshop_utilities.need_upgrade_enchanted")
-						.formatted(Formatting.RED), true);
+		if (!this.input.getItem(1).is(ModItems.UPGRADE_ENCHANTED)) {
+			if (!player.level().isClientSide()) {
+				player.sendOverlayMessage(Component.translatable("message.workshop_utilities.need_upgrade_enchanted")
+						.withColor(0xFF5555));
 			}
 			return false;
 		}
 		updateBookshelves();
 		if (getBookshelves() < REQUIRED_BOOKSHELVES) {
-			if (!player.getWorld().isClient) {
-				player.sendMessage(Text.translatable("message.workshop_utilities.bookshelves_not_enough",
-						getBookshelves(), REQUIRED_BOOKSHELVES).formatted(Formatting.RED), true);
+			if (!player.level().isClientSide()) {
+				player.sendOverlayMessage(Component.translatable("message.workshop_utilities.bookshelves_not_enough",
+						getBookshelves(), REQUIRED_BOOKSHELVES).withColor(0xFF5555));
 			}
 			return false;
 		}
 		// Di Creative biaya = 0: tidak ada pengecekan maupun pengurangan XP. Mode lain tetap membayar level XP.
 		int levelCost = levelCostFor(player, stack);
 		if (player.experienceLevel < levelCost) {
-			if (!player.getWorld().isClient) {
-				player.sendMessage(Text.translatable("message.workshop_utilities.xp_not_enough",
-						levelCost, player.experienceLevel).formatted(Formatting.RED), true);
+			if (!player.level().isClientSide()) {
+				player.sendOverlayMessage(Component.translatable("message.workshop_utilities.xp_not_enough",
+						levelCost, player.experienceLevel).withColor(0xFF5555));
 			}
 			return false;
 		}
-		if (player.getWorld().isClient) {
+		if (player.level().isClientSide()) {
 			return true;
 		}
 
-		RegistryKey<Enchantment> key = ModEnchantments.UPGRADE_OPTIONS.get(id);
-		Registry<Enchantment> registry = player.getWorld().getRegistryManager().get(RegistryKeys.ENCHANTMENT);
-		Optional<RegistryEntry.Reference<Enchantment>> entry = registry.getEntry(key);
+		ResourceKey<Enchantment> key = ModEnchantments.UPGRADE_OPTIONS.get(id);
+		Optional<Holder.Reference<Enchantment>> entry =
+				player.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(key);
 		if (entry.isEmpty()) {
 			return false;
 		}
@@ -206,78 +204,78 @@ public class UpgradeEnchantingScreenHandler extends PanelScreenHandler {
 		// Bayar 15 level XP per Upgrade Book (sinkronisasi ke client ditangani vanilla), lalu Upgrade Book dan
 		// Upgrade Enchanted terpakai dan hasilnya muncul di slot output. Creative tidak membayar apa pun.
 		if (levelCost > 0) {
-			player.addExperienceLevels(-levelCost);
-			player.sendMessage(Text.translatable("message.workshop_utilities.xp_spent", levelCost), true);
+			player.giveExperienceLevels(-levelCost);
+			player.sendOverlayMessage(Component.translatable("message.workshop_utilities.xp_spent", levelCost));
 		}
-		this.input.setStack(0, ItemStack.EMPTY);
-		this.input.setStack(1, ItemStack.EMPTY);
-		this.output.setStack(0, ModEnchantments.createBook(entry.get()));
+		this.input.setItem(0, ItemStack.EMPTY);
+		this.input.setItem(1, ItemStack.EMPTY);
+		this.output.setItem(0, ModEnchantments.createBook(entry.get()));
 		ModAdvancements.grant(player, "library_visit");
-		this.input.markDirty();
-		this.output.markDirty();
-		this.context.run((world, pos) -> world.playSound(null, pos, SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE,
-				SoundCategory.BLOCKS, 1.0F, world.random.nextFloat() * 0.1F + 0.9F));
-		this.sendContentUpdates();
+		this.input.setChanged();
+		this.output.setChanged();
+		this.context.execute((world, pos) -> world.playSound(null, pos, SoundEvents.ENCHANTMENT_TABLE_USE,
+				SoundSource.BLOCKS, 1.0F, world.getRandom().nextFloat() * 0.1F + 0.9F));
+		this.broadcastChanges();
 		return true;
 	}
 
 	@Override
-	public ItemStack quickMove(PlayerEntity player, int slotIndex) {
+	public ItemStack quickMoveStack(Player player, int slotIndex) {
 		// Slot equipment (armor, tangan kiri, Elytra): shift-click mengembalikan ke inventory seperti vanilla.
 		ItemStack equipMoved = this.quickMoveEquipment(player, slotIndex, INV_START, HOTBAR_END);
 		if (equipMoved != null) {
 			return equipMoved;
 		}
 		Slot slot = this.slots.get(slotIndex);
-		if (!slot.hasStack()) {
+		if (!slot.hasItem()) {
 			return ItemStack.EMPTY;
 		}
-		ItemStack stack = slot.getStack();
+		ItemStack stack = slot.getItem();
 		ItemStack original = stack.copy();
 
 		if (slotIndex == INPUT_SLOT || slotIndex == OUTPUT_SLOT || slotIndex == MATERIAL_SLOT) {
-			if (!this.insertItem(stack, INV_START, HOTBAR_END, true)) {
+			if (!this.moveItemStackTo(stack, INV_START, HOTBAR_END, true)) {
 				return ItemStack.EMPTY;
 			}
-		} else if (stack.isOf(ModItems.UPGRADE_BOOK)) {
-			if (!this.insertItem(stack, INPUT_SLOT, INPUT_SLOT + 1, false)) {
+		} else if (stack.is(ModItems.UPGRADE_BOOK)) {
+			if (!this.moveItemStackTo(stack, INPUT_SLOT, INPUT_SLOT + 1, false)) {
 				return ItemStack.EMPTY;
 			}
-		} else if (stack.isOf(ModItems.UPGRADE_ENCHANTED)) {
-			if (!this.insertItem(stack, MATERIAL_SLOT, MATERIAL_SLOT + 1, false)) {
+		} else if (stack.is(ModItems.UPGRADE_ENCHANTED)) {
+			if (!this.moveItemStackTo(stack, MATERIAL_SLOT, MATERIAL_SLOT + 1, false)) {
 				return ItemStack.EMPTY;
 			}
 		} else if (slotIndex < INV_END) {
-			if (!this.insertItem(stack, INV_END, HOTBAR_END, false)) {
+			if (!this.moveItemStackTo(stack, INV_END, HOTBAR_END, false)) {
 				return ItemStack.EMPTY;
 			}
-		} else if (!this.insertItem(stack, INV_START, INV_END, false)) {
+		} else if (!this.moveItemStackTo(stack, INV_START, INV_END, false)) {
 			return ItemStack.EMPTY;
 		}
 
 		if (stack.isEmpty()) {
-			slot.setStack(ItemStack.EMPTY);
+			slot.set(ItemStack.EMPTY);
 		} else {
-			slot.markDirty();
+			slot.setChanged();
 		}
 		if (stack.getCount() == original.getCount()) {
 			return ItemStack.EMPTY;
 		}
-		slot.onTakeItem(player, stack);
+		slot.onTake(player, stack);
 		return original;
 	}
 
 	@Override
-	public boolean canUse(PlayerEntity player) {
-		return canUse(this.context, player, ModBlocks.UPGRADE_ENCHANTING_TABLE);
+	public boolean stillValid(Player player) {
+		return stillValid(this.context, player, ModBlocks.UPGRADE_ENCHANTING_TABLE);
 	}
 
 	@Override
-	public void onClosed(PlayerEntity player) {
-		super.onClosed(player);
-		if (!player.getWorld().isClient) {
-			this.dropInventory(player, this.input);
-			this.dropInventory(player, this.output);
+	public void removed(Player player) {
+		super.removed(player);
+		if (!player.level().isClientSide()) {
+			this.clearContainer(player, this.input);
+			this.clearContainer(player, this.output);
 		}
 	}
 }

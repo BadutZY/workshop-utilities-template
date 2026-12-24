@@ -1,8 +1,8 @@
 package com.workshoputilities.mixin;
 
 import com.workshoputilities.ModEnchantments;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(Entity.class)
 public abstract class EntityMixin {
-	@Inject(method = "canAvoidTraps", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "isIgnoringBlockTriggers", at = @At("HEAD"), cancellable = true)
 	private void workshop_utilities$silentStep(CallbackInfoReturnable<Boolean> cir) {
 		if ((Object) this instanceof LivingEntity living && ModEnchantments.isSilentStepping(living)) {
 			cir.setReturnValue(true);
@@ -26,7 +26,7 @@ public abstract class EntityMixin {
 	 * mengabaikan semua damage bertag api (api, lava, magma, fireball), tidak membakar pemain, dan tidak
 	 * menampilkan overlay api. Tidak memakai status effect, jadi tidak ada ikon.
 	 */
-	@Inject(method = "isFireImmune", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "fireImmune", at = @At("HEAD"), cancellable = true)
 	private void workshop_utilities$fireResistant(CallbackInfoReturnable<Boolean> cir) {
 		if ((Object) this instanceof LivingEntity living && ModEnchantments.wearsFireResistant(living)) {
 			cir.setReturnValue(true);

@@ -6,31 +6,31 @@ import com.workshoputilities.screen.DisenchantingScreenHandler;
 import com.workshoputilities.screen.UncraftingScreenHandler;
 import com.workshoputilities.screen.UpgradeEnchantingScreenHandler;
 import com.workshoputilities.screen.UpgradeTableScreenHandler;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.resource.featuretoggle.FeatureFlags;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.ScreenHandlerType;
-import net.minecraft.util.Identifier;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.Registry;
+import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.resources.Identifier;
 
 import java.util.EnumMap;
 import java.util.Map;
 
 public final class ModScreenHandlers {
-	public static final ScreenHandlerType<UncraftingScreenHandler> UNCRAFTING =
+	public static final MenuType<UncraftingScreenHandler> UNCRAFTING =
 			register("uncrafting_table", UncraftingScreenHandler::new);
 
-	public static final ScreenHandlerType<DisenchantingScreenHandler> DISENCHANTING =
+	public static final MenuType<DisenchantingScreenHandler> DISENCHANTING =
 			register("disenchanting_table", DisenchantingScreenHandler::new);
 
-	public static final ScreenHandlerType<UpgradeEnchantingScreenHandler> UPGRADE_ENCHANTING =
+	public static final MenuType<UpgradeEnchantingScreenHandler> UPGRADE_ENCHANTING =
 			register("upgrade_enchanting_table", UpgradeEnchantingScreenHandler::new);
 
-	public static final ScreenHandlerType<UpgradeTableScreenHandler> UPGRADE_TABLE =
+	public static final MenuType<UpgradeTableScreenHandler> UPGRADE_TABLE =
 			register("upgrade_table", UpgradeTableScreenHandler::new);
 
 	/** Satu tipe screen per tier Backpack (ukuran GUI berbeda-beda). */
-	private static final Map<BackpackTier, ScreenHandlerType<BackpackScreenHandler>> BACKPACKS = new EnumMap<>(BackpackTier.class);
+	private static final Map<BackpackTier, MenuType<BackpackScreenHandler>> BACKPACKS = new EnumMap<>(BackpackTier.class);
 
 	static {
 		for (BackpackTier tier : BackpackTier.values()) {
@@ -42,13 +42,13 @@ public final class ModScreenHandlers {
 	private ModScreenHandlers() {
 	}
 
-	public static ScreenHandlerType<BackpackScreenHandler> backpack(BackpackTier tier) {
+	public static MenuType<BackpackScreenHandler> backpack(BackpackTier tier) {
 		return BACKPACKS.get(tier);
 	}
 
-	private static <T extends ScreenHandler> ScreenHandlerType<T> register(String name, ScreenHandlerType.Factory<T> factory) {
-		return Registry.register(Registries.SCREEN_HANDLER, Identifier.of(WorkshopUtilitiesMod.MOD_ID, name),
-				new ScreenHandlerType<>(factory, FeatureFlags.VANILLA_FEATURES));
+	private static <T extends AbstractContainerMenu> MenuType<T> register(String name, MenuType.MenuSupplier<T> factory) {
+		return Registry.register(BuiltInRegistries.MENU, Identifier.fromNamespaceAndPath(WorkshopUtilitiesMod.MOD_ID, name),
+				new MenuType<>(factory, FeatureFlags.VANILLA_SET));
 	}
 
 	public static void init() {

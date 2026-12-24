@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "workshop_utilities:item/upgrade_table"
+  }
+}

@@ -2,18 +2,10 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "key": {
-    "I": {
-      "item": "minecraft:iron_ingot"
-    },
-    "P": {
-      "item": "minecraft:phantom_membrane"
-    },
-    "R": {
-      "item": "minecraft:redstone"
-    },
-    "B": {
-      "tag": "minecraft:beds"
-    }
+    "I": "minecraft:iron_ingot",
+    "P": "minecraft:phantom_membrane",
+    "R": "minecraft:redstone",
+    "B": "#minecraft:beds"
   },
   "pattern": [
     "IPI",

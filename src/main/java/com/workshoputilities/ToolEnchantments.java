@@ -2,26 +2,28 @@ package com.workshoputilities;
 
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.CropBlock;
-import net.minecraft.block.LeavesBlock;
-import net.minecraft.block.NetherWartBlock;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.tag.BlockTags;
-import net.minecraft.registry.tag.TagKey;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Hand;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.NetherWartBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -47,9 +49,17 @@ public final class ToolEnchantments {
 	/** Jarak (blok) pemain pemegang shovel Anti-Gravity yang melindungi block bergravitasi di sekitarnya. */
 	private static final double ANTI_GRAVITY_RANGE = 8.0;
 
+	/**
+	 * Sejak 26.2 tag yang ada di block sekaligus item (ores) dipindah dari BlockTags, jadi TagKey dibuat langsung
+	 * dari id tag vanilla-nya ({@code #minecraft:coal_ores}, dst). Isi tag dan perilakunya sama persis.
+	 */
+	private static TagKey<Block> oreTag(String name) {
+		return TagKey.create(Registries.BLOCK, Identifier.withDefaultNamespace(name));
+	}
+
 	private static final List<TagKey<Block>> ORE_TAGS = List.of(
-			BlockTags.COAL_ORES, BlockTags.IRON_ORES, BlockTags.COPPER_ORES, BlockTags.GOLD_ORES,
-			BlockTags.REDSTONE_ORES, BlockTags.LAPIS_ORES, BlockTags.DIAMOND_ORES, BlockTags.EMERALD_ORES);
+			oreTag("coal_ores"), oreTag("iron_ores"), oreTag("copper_ores"), oreTag("gold_ores"),
+			oreTag("redstone_ores"), oreTag("lapis_ores"), oreTag("diamond_ores"), oreTag("emerald_ores"));
 
 	/** Mencegah pemicu berantai: tryBreakBlock memanggil event yang sama lagi untuk tiap block tambahan. */
 	private static boolean breaking = false;
@@ -64,18 +74,18 @@ public final class ToolEnchantments {
 
 	// ---------------------------------------------------------------- Vein Miner & Woodcutter
 
-	private static void onBlockBroken(World world, PlayerEntity player, BlockPos pos, BlockState state, BlockEntity blockEntity) {
-		if (breaking || world.isClient || !(player instanceof ServerPlayerEntity serverPlayer)) {
+	private static void onBlockBroken(Level world, Player player, BlockPos pos, BlockState state, BlockEntity blockEntity) {
+		if (breaking || world.isClientSide() || !(player instanceof ServerPlayer serverPlayer)) {
 			return;
 		}
-		ItemStack tool = player.getMainHandStack();
+		ItemStack tool = player.getMainHandItem();
 		if (tool.isEmpty()) {
 			return;
 		}
 		List<BlockPos> targets;
 		if (ModEnchantments.hasVeinMiner(tool) && isOre(state)) {
 			targets = collectVein(world, pos, state);
-		} else if (ModEnchantments.hasWoodcutter(tool) && state.isIn(BlockTags.LOGS)) {
+		} else if (ModEnchantments.hasWoodcutter(tool) && state.is(BlockTags.LOGS)) {
 			targets = collectTree(world, pos);
 		} else {
 			return;
@@ -83,7 +93,7 @@ public final class ToolEnchantments {
 		breakAll(serverPlayer, tool, targets);
 	}
 
-	private static void breakAll(ServerPlayerEntity player, ItemStack tool, List<BlockPos> targets) {
+	private static void breakAll(ServerPlayer player, ItemStack tool, List<BlockPos> targets) {
 		breaking = true;
 		try {
 			for (BlockPos target : targets) {
@@ -91,7 +101,7 @@ public final class ToolEnchantments {
 				if (tool.isEmpty()) {
 					break;
 				}
-				player.interactionManager.tryBreakBlock(target);
+				player.gameMode.destroyBlock(target);
 			}
 		} finally {
 			breaking = false;
@@ -99,11 +109,11 @@ public final class ToolEnchantments {
 	}
 
 	public static boolean isOre(BlockState state) {
-		if (state.isOf(Blocks.NETHER_QUARTZ_ORE) || state.isOf(Blocks.NETHER_GOLD_ORE) || state.isOf(Blocks.ANCIENT_DEBRIS)) {
+		if (state.is(Blocks.NETHER_QUARTZ_ORE) || state.is(Blocks.NETHER_GOLD_ORE) || state.is(Blocks.ANCIENT_DEBRIS)) {
 			return true;
 		}
 		for (TagKey<Block> tag : ORE_TAGS) {
-			if (state.isIn(tag)) {
+			if (state.is(tag)) {
 				return true;
 			}
 		}
@@ -115,11 +125,11 @@ public final class ToolEnchantments {
 		if (other.isAir()) {
 			return false;
 		}
-		if (other.isOf(origin.getBlock())) {
+		if (other.is(origin.getBlock())) {
 			return true;
 		}
 		for (TagKey<Block> tag : ORE_TAGS) {
-			if (origin.isIn(tag) && other.isIn(tag)) {
+			if (origin.is(tag) && other.is(tag)) {
 				return true;
 			}
 		}
@@ -127,7 +137,7 @@ public final class ToolEnchantments {
 	}
 
 	/** Flood fill 26 arah dari block yang dihancurkan; origin sudah hancur sehingga tidak ikut dimasukkan. */
-	private static List<BlockPos> collectVein(World world, BlockPos origin, BlockState originState) {
+	private static List<BlockPos> collectVein(Level world, BlockPos origin, BlockState originState) {
 		List<BlockPos> result = new ArrayList<>();
 		Set<BlockPos> seen = new HashSet<>();
 		ArrayDeque<BlockPos> queue = new ArrayDeque<>();
@@ -141,7 +151,7 @@ public final class ToolEnchantments {
 						if (dx == 0 && dy == 0 && dz == 0) {
 							continue;
 						}
-						BlockPos next = current.add(dx, dy, dz);
+						BlockPos next = current.offset(dx, dy, dz);
 						if (seen.add(next) && sameVein(originState, world.getBlockState(next))) {
 							result.add(next);
 							queue.add(next);
@@ -158,7 +168,7 @@ public final class ToolEnchantments {
 	 * yang tidak ikut dipukul tidak disentuh). Baru dianggap pohon bila ada daun alami (atau wart block) menempel,
 	 * supaya rumah/bangunan dari log buatan pemain tidak ikut runtuh.
 	 */
-	private static List<BlockPos> collectTree(World world, BlockPos origin) {
+	private static List<BlockPos> collectTree(Level world, BlockPos origin) {
 		List<BlockPos> logs = new ArrayList<>();
 		Set<BlockPos> seen = new HashSet<>();
 		ArrayDeque<BlockPos> queue = new ArrayDeque<>();
@@ -173,11 +183,11 @@ public final class ToolEnchantments {
 						if (dx == 0 && dy == 0 && dz == 0) {
 							continue;
 						}
-						BlockPos next = current.add(dx, dy, dz);
+						BlockPos next = current.offset(dx, dy, dz);
 						if (next.getY() < origin.getY() || !seen.add(next)) {
 							continue;
 						}
-						if (world.getBlockState(next).isIn(BlockTags.LOGS)) {
+						if (world.getBlockState(next).is(BlockTags.LOGS)) {
 							logs.add(next);
 							queue.add(next);
 							isTree |= touchesNaturalLeaves(world, next);
@@ -189,14 +199,14 @@ public final class ToolEnchantments {
 		return isTree ? logs : List.of();
 	}
 
-	private static boolean touchesNaturalLeaves(World world, BlockPos pos) {
-		for (net.minecraft.util.math.Direction direction : net.minecraft.util.math.Direction.values()) {
-			BlockState neighbor = world.getBlockState(pos.offset(direction));
-			if (neighbor.isIn(BlockTags.LEAVES)) {
-				if (!neighbor.contains(LeavesBlock.PERSISTENT) || !neighbor.get(LeavesBlock.PERSISTENT)) {
+	private static boolean touchesNaturalLeaves(Level world, BlockPos pos) {
+		for (net.minecraft.core.Direction direction : net.minecraft.core.Direction.values()) {
+			BlockState neighbor = world.getBlockState(pos.relative(direction));
+			if (neighbor.is(BlockTags.LEAVES)) {
+				if (!neighbor.hasProperty(LeavesBlock.PERSISTENT) || !neighbor.getValue(LeavesBlock.PERSISTENT)) {
 					return true;
 				}
-			} else if (neighbor.isIn(BlockTags.WART_BLOCKS)) {
+			} else if (neighbor.is(BlockTags.WART_BLOCKS)) {
 				return true;
 			}
 		}
@@ -205,62 +215,62 @@ public final class ToolEnchantments {
 
 	// ---------------------------------------------------------------- More Harvest
 
-	private static ActionResult onUseBlock(PlayerEntity player, World world, Hand hand, net.minecraft.util.hit.BlockHitResult hit) {
-		if (world.isClient || !(world instanceof ServerWorld serverWorld) || player.isSpectator()) {
-			return ActionResult.PASS;
+	private static InteractionResult onUseBlock(Player player, Level world, InteractionHand hand, net.minecraft.world.phys.BlockHitResult hit) {
+		if (world.isClientSide() || !(world instanceof ServerLevel serverWorld) || player.isSpectator()) {
+			return InteractionResult.PASS;
 		}
-		ItemStack tool = player.getStackInHand(hand);
+		ItemStack tool = player.getItemInHand(hand);
 		if (!ModEnchantments.hasMoreHarvest(tool)) {
-			return ActionResult.PASS;
+			return InteractionResult.PASS;
 		}
 		BlockPos clicked = hit.getBlockPos();
 		BlockPos center;
 		if (isHarvestable(world.getBlockState(clicked))) {
 			center = clicked;
-		} else if (world.getBlockState(clicked).isOf(Blocks.FARMLAND) && isHarvestable(world.getBlockState(clicked.up()))) {
-			center = clicked.up();
+		} else if (world.getBlockState(clicked).is(Blocks.FARMLAND) && isHarvestable(world.getBlockState(clicked.above()))) {
+			center = clicked.above();
 		} else {
-			return ActionResult.PASS;
+			return InteractionResult.PASS;
 		}
 
 		int harvested = 0;
 		for (int dx = -1; dx <= 1; dx++) {
 			for (int dz = -1; dz <= 1; dz++) {
-				BlockPos pos = center.add(dx, 0, dz);
+				BlockPos pos = center.offset(dx, 0, dz);
 				BlockState state = world.getBlockState(pos);
-				if (isMature(state) && world.canPlayerModifyAt(player, pos)) {
+				if (isMature(state) && world.mayInteract(player, pos)) {
 					harvest(serverWorld, player, tool, pos, state);
 					harvested++;
 				}
 			}
 		}
 		if (harvested == 0) {
-			return ActionResult.PASS;
+			return InteractionResult.PASS;
 		}
-		tool.damage(1, player, hand == Hand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND);
-		return ActionResult.SUCCESS;
+		tool.hurtAndBreak(1, player, hand == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND);
+		return InteractionResult.SUCCESS;
 	}
 
 	private static boolean isHarvestable(BlockState state) {
-		return state.getBlock() instanceof CropBlock || state.isOf(Blocks.NETHER_WART);
+		return state.getBlock() instanceof CropBlock || state.is(Blocks.NETHER_WART);
 	}
 
 	private static boolean isMature(BlockState state) {
 		if (state.getBlock() instanceof CropBlock crop) {
-			return crop.isMature(state);
+			return crop.isMaxAge(state);
 		}
-		return state.isOf(Blocks.NETHER_WART) && state.get(NetherWartBlock.AGE) >= 3;
+		return state.is(Blocks.NETHER_WART) && state.getValue(NetherWartBlock.AGE) >= 3;
 	}
 
 	/** Drop semua hasil panen, ambil satu bibit dari drop itu untuk menanam ulang (seperti replant vanilla). */
-	private static void harvest(ServerWorld world, PlayerEntity player, ItemStack tool, BlockPos pos, BlockState state) {
-		List<ItemStack> drops = Block.getDroppedStacks(state, world, pos, null, player, tool);
-		ItemStack seed = state.getBlock().getPickStack(world, pos, state);
+	private static void harvest(ServerLevel world, Player player, ItemStack tool, BlockPos pos, BlockState state) {
+		List<ItemStack> drops = Block.getDrops(state, world, pos, null, player, tool);
+		ItemStack seed = state.getCloneItemStack(world, pos, false);
 		boolean replant = seed.isEmpty();
 		if (!replant) {
 			for (ItemStack drop : drops) {
-				if (!drop.isEmpty() && drop.isOf(seed.getItem())) {
-					drop.decrement(1);
+				if (!drop.isEmpty() && drop.is(seed.getItem())) {
+					drop.shrink(1);
 					replant = true;
 					break;
 				}
@@ -268,30 +278,30 @@ public final class ToolEnchantments {
 		}
 		for (ItemStack drop : drops) {
 			if (!drop.isEmpty()) {
-				Block.dropStack(world, pos, drop);
+				Block.popResource(world, pos, drop);
 			}
 		}
 		if (replant) {
 			BlockState fresh = state.getBlock() instanceof CropBlock crop
-					? crop.withAge(0)
-					: state.with(NetherWartBlock.AGE, 0);
-			world.setBlockState(pos, fresh, Block.NOTIFY_ALL);
+					? crop.getStateForAge(0)
+					: state.setValue(NetherWartBlock.AGE, 0);
+			world.setBlock(pos, fresh, Block.UPDATE_ALL);
 		} else {
 			world.removeBlock(pos, false);
 		}
-		world.playSound(null, pos, SoundEvents.BLOCK_CROP_BREAK, SoundCategory.BLOCKS, 1.0F, 1.0F);
+		world.playSound(null, pos, SoundEvents.CROP_BREAK, SoundSource.BLOCKS, 1.0F, 1.0F);
 	}
 
 	// ---------------------------------------------------------------- Anti-Gravity
 
 	/** True bila ada pemain yang memegang shovel Anti-Gravity di dekat {@code pos}. */
-	public static boolean isAntiGravityActive(ServerWorld world, BlockPos pos) {
+	public static boolean isAntiGravityActive(ServerLevel world, BlockPos pos) {
 		double maxSq = ANTI_GRAVITY_RANGE * ANTI_GRAVITY_RANGE;
-		for (ServerPlayerEntity player : world.getPlayers()) {
-			if (player.isSpectator() || !ModEnchantments.hasAntiGravity(player.getMainHandStack())) {
+		for (ServerPlayer player : world.players()) {
+			if (player.isSpectator() || !ModEnchantments.hasAntiGravity(player.getMainHandItem())) {
 				continue;
 			}
-			if (player.squaredDistanceTo(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= maxSq) {
+			if (player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= maxSq) {
 				return true;
 			}
 		}

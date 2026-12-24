@@ -1,5 +1,7 @@
 package com.workshoputilities.screen;
 
+import com.workshoputilities.ModMath;
+import net.minecraft.util.Prediction;
 import com.workshoputilities.ModItems;
 import com.workshoputilities.backpack.BackpackData;
 import com.workshoputilities.backpack.BackpackModuleData;
@@ -8,56 +10,57 @@ import com.workshoputilities.backpack.BackpackTier;
 import com.workshoputilities.backpack.FloorSleep;
 import com.workshoputilities.item.BackpackItem;
 import com.workshoputilities.uncraft.UncraftRecipes;
-import net.minecraft.block.entity.AbstractFurnaceBlockEntity;
-import net.minecraft.entity.ExperienceOrbEntity;
-import net.minecraft.entity.mob.AbstractPiglinEntity;
-import net.minecraft.entity.mob.EndermanEntity;
-import net.minecraft.entity.mob.HostileEntity;
-import net.minecraft.entity.mob.ZombifiedPiglinEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.inventory.CraftingInventory;
-import net.minecraft.inventory.CraftingResultInventory;
-import net.minecraft.inventory.Inventory;
-import net.minecraft.inventory.SimpleInventory;
-import net.minecraft.item.BrushItem;
-import net.minecraft.item.FishingRodItem;
-import net.minecraft.item.FlintAndSteelItem;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.item.MaceItem;
-import net.minecraft.item.RangedWeaponItem;
-import net.minecraft.item.ShearsItem;
-import net.minecraft.item.ShieldItem;
-import net.minecraft.item.ToolItem;
-import net.minecraft.item.TridentItem;
-import net.minecraft.recipe.AbstractCookingRecipe;
-import net.minecraft.recipe.CraftingRecipe;
-import net.minecraft.recipe.RecipeEntry;
-import net.minecraft.recipe.RecipeManager;
-import net.minecraft.recipe.RecipeType;
-import net.minecraft.recipe.input.CraftingRecipeInput;
-import net.minecraft.recipe.input.SingleStackRecipeInput;
-import net.minecraft.registry.Registries;
-import net.minecraft.screen.ArrayPropertyDelegate;
-import net.minecraft.screen.PropertyDelegate;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.ScreenHandlerType;
-import net.minecraft.screen.slot.CraftingResultSlot;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.stat.Stats;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.GameRules;
-import net.minecraft.util.collection.DefaultedList;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.world.World;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
+import net.minecraft.world.entity.monster.Enderman;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.TransientCraftingContainer;
+import net.minecraft.world.inventory.ResultContainer;
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.AbstractCookingRecipe;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.SingleRecipeInput;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.inventory.SimpleContainerData;
+import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.ResultSlot;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.stats.Stats;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.core.NonNullList;
+import net.minecraft.util.Mth;
+import com.workshoputilities.mixin.AbstractFurnaceInvoker;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
+import net.minecraft.world.level.block.entity.FurnaceBlockEntity;
+import net.minecraft.world.level.Level;
+import com.workshoputilities.WorkshopUtilitiesMod;
+import net.minecraft.world.item.ProjectileWeaponItem;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.TagKey;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -83,7 +86,7 @@ import java.util.Optional;
  * walau game ditutup paksa. Slot tempat tas yang sedang dibuka dikunci (tidak bisa diambil / dipindah) dan
  * tas tidak bisa dimasukkan ke dalam tas.
  */
-public class BackpackScreenHandler extends ScreenHandler {
+public class BackpackScreenHandler extends AbstractContainerMenu {
 	/** Nilai {@code lockedSlot} bila tas dibuka dari slot Backpack khusus (tidak ada slot hotbar yang perlu dikunci). */
 	public static final int WORN_SLOT = -2;
 
@@ -116,44 +119,44 @@ public class BackpackScreenHandler extends ScreenHandler {
 
 	private final BackpackTier tier;
 	private final int backpackSlots;
-	private final Inventory backpack;
-	private final PlayerEntity player;
+	private final Container backpack;
+	private final Player player;
 	private final ItemStack backpackStack;
 	/** True bila tas yang dibuka berada di slot Backpack khusus pemain (bukan di inventory biasa). */
 	private final boolean worn;
 	/** [0] = indeks slot inventory pemain yang dikunci (tas yang sedang dibuka), -1 bila tidak ada. */
-	private final PropertyDelegate properties;
+	private final ContainerData properties;
 	private boolean bulk = false;
 
 	// ---- modul tas
 	/** Isi 4 slot modul. */
-	private final SimpleInventory modules;
+	private final NotifyingContainer modules;
 	/** Slot modul samping di kiri GUI: [0] Bed Module, [1] Tools Holder Module. */
-	private final SimpleInventory sideModules;
+	private final NotifyingContainer sideModules;
 	/** Isi Tools Holder Module: 7 slot untuk tools, senjata, dan sejenisnya. */
-	private final SimpleInventory tools;
+	private final NotifyingContainer tools;
 	/** [0] = 1 bila slot tools disembunyikan, 0 bila ditampilkan (bawaan). Disinkronkan ke client dan disimpan di tas. */
-	private final PropertyDelegate toolsProps = new ArrayPropertyDelegate(1);
+	private final ContainerData toolsProps = new SimpleContainerData(1);
 	/** 3 furnace x (input, bahan bakar, hasil). */
-	private final SimpleInventory smelt;
-	private final CraftingInventory craftGrid = new CraftingInventory(this, 3, 3);
-	private final CraftingResultInventory craftResult = new CraftingResultInventory();
+	private final NotifyingContainer smelt;
+	private final TransientCraftingContainer craftGrid = new TransientCraftingContainer(this, 3, 3);
+	private final ResultContainer craftResult = new ResultContainer();
 	/** Per furnace: [0] burnTime, [1] fuelTime, [2] cookTime, [3] cookTimeTotal (disinkronkan ke client). */
-	private final PropertyDelegate smeltProps = new ArrayPropertyDelegate(FURNACES * PROPS);
+	private final ContainerData smeltProps = new SimpleContainerData(FURNACES * PROPS);
 
 	// ---- modul Uncrafting (logikanya sama dengan UncraftingScreenHandler; tidak disimpan ke tas, isinya dikembalikan saat GUI ditutup)
 	/** 1 slot input; setiap perubahan memicu penghitungan ulang preview. */
-	private final SimpleInventory uncraftInput = new SimpleInventory(1) {
+	private final SimpleContainer uncraftInput = new SimpleContainer(1) {
 		@Override
-		public void markDirty() {
-			super.markDirty();
-			BackpackScreenHandler.this.onContentChanged(this);
+		public void setChanged() {
+			super.setChanged();
+			BackpackScreenHandler.this.slotsChanged(this);
 		}
 	};
 	/** 9 slot hasil (grid 3x3). */
-	private final SimpleInventory uncraftOutput = new SimpleInventory(9);
+	private final SimpleContainer uncraftOutput = new SimpleContainer(9);
 	/** [0] = indeks resep terpilih, [1] = jumlah pilihan resep (disinkronkan ke client). */
-	private final PropertyDelegate uncraftProps = new ArrayPropertyDelegate(2);
+	private final ContainerData uncraftProps = new SimpleContainerData(2);
 	private List<UncraftRecipes.Option> uncraftOptions = List.of();
 	private int uncraftSelected = 0;
 	private boolean uncraftCommitted = false;
@@ -164,12 +167,12 @@ public class BackpackScreenHandler extends ScreenHandler {
 	private boolean simulating = false;
 
 	/** Sisi client: isi tas dikirim server lewat sinkronisasi slot biasa. */
-	public BackpackScreenHandler(ScreenHandlerType<?> type, int syncId, PlayerInventory playerInventory, BackpackTier tier) {
+	public BackpackScreenHandler(MenuType<?> type, int syncId, Inventory playerInventory, BackpackTier tier) {
 		this(type, syncId, playerInventory, tier, ItemStack.EMPTY, -1);
 	}
 
 	/** Sisi server: membuka tas {@code stack}; {@code lockedSlot} = indeks inventory pemain tempat tas itu berada. */
-	public BackpackScreenHandler(ScreenHandlerType<?> type, int syncId, PlayerInventory playerInventory, BackpackTier tier,
+	public BackpackScreenHandler(MenuType<?> type, int syncId, Inventory playerInventory, BackpackTier tier,
 								 ItemStack stack, int lockedSlot) {
 		super(type, syncId);
 		this.tier = tier;
@@ -177,17 +180,17 @@ public class BackpackScreenHandler extends ScreenHandler {
 		this.player = playerInventory.player;
 		this.backpackStack = stack;
 		this.worn = lockedSlot == WORN_SLOT;
-		this.properties = new ArrayPropertyDelegate(1);
+		this.properties = new SimpleContainerData(1);
 		this.properties.set(0, lockedSlot);
 
-		SimpleInventory inventory = new SimpleInventory(this.backpackSlots);
+		NotifyingContainer inventory = new NotifyingContainer(this.backpackSlots);
 		if (!stack.isEmpty()) {
-			DefaultedList<ItemStack> loaded = DefaultedList.ofSize(this.backpackSlots, ItemStack.EMPTY);
-			BackpackData.load(stack, loaded, this.player.getRegistryManager());
+			NonNullList<ItemStack> loaded = NonNullList.withSize(this.backpackSlots, ItemStack.EMPTY);
+			BackpackData.load(stack, loaded, this.player.registryAccess());
 			for (int i = 0; i < loaded.size(); i++) {
-				inventory.setStack(i, loaded.get(i));
+				inventory.setItem(i, loaded.get(i));
 			}
-			inventory.addListener(sender -> {
+			inventory.setChangeListener(() -> {
 				if (!this.bulk) {
 					saveToStack();
 				}
@@ -195,57 +198,57 @@ public class BackpackScreenHandler extends ScreenHandler {
 		}
 		this.backpack = inventory;
 
-		this.modules = new SimpleInventory(MODULE_COUNT);
-		this.sideModules = new SimpleInventory(BackpackModuleData.SIDE_MODULES);
-		this.tools = new SimpleInventory(BackpackModuleData.TOOL_SLOTS);
-		this.smelt = new SimpleInventory(FURNACES * 3) {
+		this.modules = new NotifyingContainer(MODULE_COUNT);
+		this.sideModules = new NotifyingContainer(BackpackModuleData.SIDE_MODULES);
+		this.tools = new NotifyingContainer(BackpackModuleData.TOOL_SLOTS);
+		this.smelt = new NotifyingContainer(FURNACES * 3) {
 			@Override
-			public void setStack(int slot, ItemStack stack) {
-				ItemStack old = this.getStack(slot);
-				boolean same = !stack.isEmpty() && ItemStack.areItemsAndComponentsEqual(old, stack);
-				super.setStack(slot, stack);
+			public void setItem(int slot, ItemStack stack) {
+				ItemStack old = this.getItem(slot);
+				boolean same = !stack.isEmpty() && ItemStack.isSameItemSameComponents(old, stack);
+				super.setItem(slot, stack);
 				// Seperti furnace vanilla: mengganti item input mengulang progress masak dari nol.
-				if (slot % 3 == 0 && !same && !BackpackScreenHandler.this.player.getWorld().isClient) {
+				if (slot % 3 == 0 && !same && !BackpackScreenHandler.this.player.level().isClientSide()) {
 					BackpackScreenHandler.this.smeltProps.set(slot / 3 * PROPS + 2, 0);
 				}
 			}
 		};
 		if (!stack.isEmpty()) {
-			BackpackModuleData.State state = BackpackModuleData.load(stack, this.player.getRegistryManager());
+			BackpackModuleData.State state = BackpackModuleData.load(stack, this.player.registryAccess());
 			for (int i = 0; i < MODULE_COUNT; i++) {
-				this.modules.setStack(i, state.items.get(BackpackModuleData.moduleIndex(i)));
+				this.modules.setItem(i, state.items.get(BackpackModuleData.moduleIndex(i)));
 			}
 			for (int i = 0; i < BackpackModuleData.SIDE_MODULES; i++) {
-				this.sideModules.setStack(i, state.items.get(BackpackModuleData.sideIndex(i)));
+				this.sideModules.setItem(i, state.items.get(BackpackModuleData.sideIndex(i)));
 			}
 			for (int i = 0; i < BackpackModuleData.TOOL_SLOTS; i++) {
-				this.tools.setStack(i, state.items.get(BackpackModuleData.toolIndex(i)));
+				this.tools.setItem(i, state.items.get(BackpackModuleData.toolIndex(i)));
 			}
 			this.toolsProps.set(0, state.toolsShown ? 0 : 1);
 			for (int i = 0; i < FURNACES * 3; i++) {
-				this.smelt.setStack(i, state.items.get(BackpackModuleData.smeltIndex(i)));
+				this.smelt.setItem(i, state.items.get(BackpackModuleData.smeltIndex(i)));
 			}
 			for (int i = 0; i < state.timers.length; i++) {
 				this.smeltProps.set(i, state.timers[i]);
 			}
 			System.arraycopy(state.xp, 0, this.smeltXp, 0, FURNACES);
 			this.lastSmeltTime = state.time;
-			this.modules.addListener(sender -> {
+			this.modules.setChangeListener(() -> {
 				if (!this.bulk && !this.simulating) {
 					saveToStack();
 				}
 			});
-			this.sideModules.addListener(sender -> {
+			this.sideModules.setChangeListener(() -> {
 				if (!this.bulk && !this.simulating) {
 					saveToStack();
 				}
 			});
-			this.tools.addListener(sender -> {
+			this.tools.setChangeListener(() -> {
 				if (!this.bulk && !this.simulating) {
 					saveToStack();
 				}
 			});
-			this.smelt.addListener(sender -> {
+			this.smelt.setChangeListener(() -> {
 				if (!this.bulk && !this.simulating) {
 					saveToStack();
 				}
@@ -276,7 +279,7 @@ public class BackpackScreenHandler extends ScreenHandler {
 		for (int i = 0; i < 9; i++) {
 			this.addSlot(new CraftGridSlot(this.craftGrid, i));
 		}
-		this.addSlot(new CraftingResultSlot(playerInventory.player, this.craftGrid, this.craftResult, 0, 0, 0));
+		this.addSlot(new ResultSlot(playerInventory.player, this.craftGrid, this.craftResult, 0, 0, 0));
 		for (int f = 0; f < FURNACES; f++) {
 			for (int role = 0; role < 3; role++) {
 				this.addSlot(new SmeltSlot(this.smelt, f * 3 + role, f, role));
@@ -292,10 +295,10 @@ public class BackpackScreenHandler extends ScreenHandler {
 		for (int i = 0; i < BackpackModuleData.TOOL_SLOTS; i++) {
 			this.addSlot(new ToolSlot(this.tools, i));
 		}
-		this.addProperties(this.properties);
-		this.addProperties(this.smeltProps);
-		this.addProperties(this.uncraftProps);
-		this.addProperties(this.toolsProps);
+		this.addDataSlots(this.properties);
+		this.addDataSlots(this.smeltProps);
+		this.addDataSlots(this.uncraftProps);
+		this.addDataSlots(this.toolsProps);
 
 		// Susul smelting yang berjalan selagi tas ditutup (server saja).
 		tickSmelting();
@@ -305,19 +308,19 @@ public class BackpackScreenHandler extends ScreenHandler {
 
 	/** Jenis modul untuk item ini (TYPE_*), atau -1 bila bukan modul. */
 	public static int moduleTypeOf(ItemStack stack) {
-		if (stack.isOf(ModItems.CRAFTING_MODULE)) {
+		if (stack.is(ModItems.CRAFTING_MODULE)) {
 			return TYPE_CRAFTING;
 		}
-		if (stack.isOf(ModItems.FURNACE_MODULE)) {
+		if (stack.is(ModItems.FURNACE_MODULE)) {
 			return TYPE_FURNACE;
 		}
-		if (stack.isOf(ModItems.BLAST_FURNACE_MODULE)) {
+		if (stack.is(ModItems.BLAST_FURNACE_MODULE)) {
 			return TYPE_BLAST_FURNACE;
 		}
-		if (stack.isOf(ModItems.SMOKER_MODULE)) {
+		if (stack.is(ModItems.SMOKER_MODULE)) {
 			return TYPE_SMOKER;
 		}
-		if (stack.isOf(ModItems.UNCRAFTING_MODULE)) {
+		if (stack.is(ModItems.UNCRAFTING_MODULE)) {
 			return TYPE_UNCRAFTING;
 		}
 		return -1;
@@ -358,7 +361,7 @@ public class BackpackScreenHandler extends ScreenHandler {
 
 	/** True bila Bed Module terpasang di slot modul samping. */
 	public boolean hasBedModule() {
-		return this.sideModules.getStack(0).isOf(ModItems.BED_MODULE);
+		return this.sideModules.getItem(0).is(ModItems.BED_MODULE);
 	}
 
 	/** Slot modul samping untuk Tools Holder Module (di bawah slot Bed Module). */
@@ -378,7 +381,7 @@ public class BackpackScreenHandler extends ScreenHandler {
 
 	/** True bila Tools Holder Module terpasang di slot modul samping. */
 	public boolean hasToolsHolder() {
-		return this.sideModules.getStack(1).isOf(ModItems.TOOLS_HOLDER_MODULE);
+		return this.sideModules.getItem(1).is(ModItems.TOOLS_HOLDER_MODULE);
 	}
 
 	/** True bila slot isi Tools Holder sedang ditampilkan (pilihan pemain; hanya berarti bila modulnya terpasang). */
@@ -390,7 +393,7 @@ public class BackpackScreenHandler extends ScreenHandler {
 	public int toolsUsed() {
 		int used = 0;
 		for (int i = 0; i < BackpackModuleData.TOOL_SLOTS; i++) {
-			if (!this.tools.getStack(i).isEmpty()) {
+			if (!this.tools.getItem(i).isEmpty()) {
 				used++;
 			}
 		}
@@ -404,11 +407,27 @@ public class BackpackScreenHandler extends ScreenHandler {
 
 	/** Item yang boleh masuk slot Tools Holder: alat (pickaxe, axe, shovel, hoe), pedang, busur / crossbow, trident, mace, perisai, pancing, dan alat sejenis. */
 	public static boolean isHoldableTool(ItemStack stack) {
-		Item item = stack.getItem();
-		return item instanceof ToolItem || item instanceof RangedWeaponItem || item instanceof TridentItem
-				|| item instanceof MaceItem || item instanceof ShieldItem || item instanceof FishingRodItem
-				|| item instanceof ShearsItem || item instanceof FlintAndSteelItem || item instanceof BrushItem;
+		if (stack.isEmpty()) {
+			return false;
+		}
+		// Sejak 1.21.2 kelas ToolItem / SwordItem dihapus (alat memakai komponen), jadi alat dikenali lewat tag buatan mod ini
+		// (sudah memuat tag vanilla, sehingga alat mod lain ikut terhitung) dan item tertentu.
+		return stack.is(TOOL_PICKAXES) || stack.is(TOOL_AXES) || stack.is(TOOL_SHOVELS) || stack.is(TOOL_HOES)
+				|| stack.is(TOOL_SWORDS) || stack.getItem() instanceof ProjectileWeaponItem
+				|| stack.is(Items.TRIDENT) || stack.is(Items.MACE) || stack.is(Items.SHIELD)
+				|| stack.is(Items.FISHING_ROD) || stack.is(Items.SHEARS) || stack.is(Items.FLINT_AND_STEEL)
+				|| stack.is(Items.BRUSH);
 	}
+
+	private static TagKey<Item> toolTag(String name) {
+		return TagKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(WorkshopUtilitiesMod.MOD_ID, name));
+	}
+
+	private static final TagKey<Item> TOOL_PICKAXES = toolTag("pickaxes");
+	private static final TagKey<Item> TOOL_AXES = toolTag("axes");
+	private static final TagKey<Item> TOOL_SHOVELS = toolTag("shovels");
+	private static final TagKey<Item> TOOL_HOES = toolTag("hoes");
+	private static final TagKey<Item> TOOL_SWORDS = toolTag("swords");
 
 	private void toggleTools() {
 		if (hasToolsHolder()) {
@@ -428,12 +447,12 @@ public class BackpackScreenHandler extends ScreenHandler {
 
 	/** Jenis modul yang terpasang di slot modul ke-{@code cell}, atau -1 bila kosong. */
 	public int moduleTypeAt(int cell) {
-		return moduleTypeOf(this.modules.getStack(cell));
+		return moduleTypeOf(this.modules.getItem(cell));
 	}
 
 	public boolean hasModule(int type) {
 		for (int i = 0; i < MODULE_COUNT; i++) {
-			if (moduleTypeOf(this.modules.getStack(i)) == type) {
+			if (moduleTypeOf(this.modules.getItem(i)) == type) {
 				return true;
 			}
 		}
@@ -443,11 +462,11 @@ public class BackpackScreenHandler extends ScreenHandler {
 	/** Modul tidak boleh dilepas selama slot-slot di panelnya masih berisi item. */
 	private boolean moduleBusy(int type) {
 		if (type == TYPE_UNCRAFTING) {
-			return !this.uncraftInput.getStack(0).isEmpty() || !uncraftOutputsEmpty();
+			return !this.uncraftInput.getItem(0).isEmpty() || !uncraftOutputsEmpty();
 		}
 		if (type == TYPE_CRAFTING) {
 			for (int i = 0; i < 9; i++) {
-				if (!this.craftGrid.getStack(i).isEmpty()) {
+				if (!this.craftGrid.getItem(i).isEmpty()) {
 					return true;
 				}
 			}
@@ -455,7 +474,7 @@ public class BackpackScreenHandler extends ScreenHandler {
 		}
 		int furnace = type - 1;
 		for (int role = 0; role < 3; role++) {
-			if (!this.smelt.getStack(furnace * 3 + role).isEmpty()) {
+			if (!this.smelt.getItem(furnace * 3 + role).isEmpty()) {
 				return true;
 			}
 		}
@@ -472,14 +491,14 @@ public class BackpackScreenHandler extends ScreenHandler {
 		if (total == 0) {
 			total = 200;
 		}
-		return MathHelper.clamp(this.smeltProps.get(furnace * PROPS) / (float) total, 0.0F, 1.0F);
+		return ModMath.clamp(this.smeltProps.get(furnace * PROPS) / (float) total, 0.0F, 1.0F);
 	}
 
 	/** Progress masak 0..1 (untuk panah). */
 	public float cookFraction(int furnace) {
 		int cook = this.smeltProps.get(furnace * PROPS + 2);
 		int total = this.smeltProps.get(furnace * PROPS + 3);
-		return total != 0 && cook != 0 ? MathHelper.clamp(cook / (float) total, 0.0F, 1.0F) : 0.0F;
+		return total != 0 && cook != 0 ? ModMath.clamp(cook / (float) total, 0.0F, 1.0F) : 0.0F;
 	}
 
 	public BackpackTier getTier() {
@@ -494,7 +513,7 @@ public class BackpackScreenHandler extends ScreenHandler {
 	public int getUsedSlots() {
 		int used = 0;
 		for (int i = 0; i < this.backpackSlots; i++) {
-			if (this.slots.get(i).hasStack()) {
+			if (this.slots.get(i).hasItem()) {
 				used++;
 			}
 		}
@@ -511,15 +530,15 @@ public class BackpackScreenHandler extends ScreenHandler {
 
 	private void saveToStack() {
 		ItemStack target = liveStack();
-		if (this.player.getWorld().isClient || this.backpackStack.isEmpty() || target.isEmpty()
+		if (this.player.level().isClientSide() || this.backpackStack.isEmpty() || target.isEmpty()
 				|| !(target.getItem() instanceof BackpackItem)) {
 			return;
 		}
-		DefaultedList<ItemStack> contents = DefaultedList.ofSize(this.backpackSlots, ItemStack.EMPTY);
+		NonNullList<ItemStack> contents = NonNullList.withSize(this.backpackSlots, ItemStack.EMPTY);
 		for (int i = 0; i < this.backpackSlots; i++) {
-			contents.set(i, this.backpack.getStack(i));
+			contents.set(i, this.backpack.getItem(i));
 		}
-		BackpackData.save(target, contents, this.player.getRegistryManager());
+		BackpackData.save(target, contents, this.player.registryAccess());
 		saveModules(target);
 		if (this.worn) {
 			// Kirim isi terbaru ke client (tooltip "terisi x/y") dan pemain lain.
@@ -531,31 +550,31 @@ public class BackpackScreenHandler extends ScreenHandler {
 	private void saveModules(ItemStack target) {
 		BackpackModuleData.State state = new BackpackModuleData.State();
 		for (int i = 0; i < MODULE_COUNT; i++) {
-			state.items.set(BackpackModuleData.moduleIndex(i), this.modules.getStack(i));
+			state.items.set(BackpackModuleData.moduleIndex(i), this.modules.getItem(i));
 		}
 		for (int i = 0; i < BackpackModuleData.SIDE_MODULES; i++) {
-			state.items.set(BackpackModuleData.sideIndex(i), this.sideModules.getStack(i));
+			state.items.set(BackpackModuleData.sideIndex(i), this.sideModules.getItem(i));
 		}
 		for (int i = 0; i < BackpackModuleData.TOOL_SLOTS; i++) {
-			state.items.set(BackpackModuleData.toolIndex(i), this.tools.getStack(i));
+			state.items.set(BackpackModuleData.toolIndex(i), this.tools.getItem(i));
 		}
 		state.toolsShown = toolsShown();
 		for (int i = 0; i < FURNACES * 3; i++) {
-			state.items.set(BackpackModuleData.smeltIndex(i), this.smelt.getStack(i));
+			state.items.set(BackpackModuleData.smeltIndex(i), this.smelt.getItem(i));
 		}
 		for (int i = 0; i < state.timers.length; i++) {
 			state.timers[i] = this.smeltProps.get(i);
 		}
 		System.arraycopy(this.smeltXp, 0, state.xp, 0, FURNACES);
 		state.time = this.lastSmeltTime;
-		BackpackModuleData.save(target, state, this.player.getRegistryManager());
+		BackpackModuleData.save(target, state, this.player.registryAccess());
 	}
 
 	// ------------------------------------------------------------------ tombol
 
 	@Override
-	public boolean onButtonClick(PlayerEntity player, int id) {
-		if (player.getWorld().isClient) {
+	public boolean clickMenuButton(Player player, int id) {
+		if (player.level().isClientSide()) {
 			return false;
 		}
 		this.bulk = true;
@@ -587,8 +606,8 @@ public class BackpackScreenHandler extends ScreenHandler {
 	// ------------------------------------------------------------------ modul Bed
 
 	/** Waktu dunia (tick dalam hari) tempat bed vanilla boleh dipakai: malam hari, atau saat badai petir. Dipakai server dan client. */
-	public static boolean isSleepTime(World world) {
-		long time = world.getTimeOfDay() % 24000L;
+	public static boolean isSleepTime(Level world) {
+		long time = world.getDefaultClockTime() % 24000L;
 		return (time >= 12542L && time < 23460L) || world.isThundering();
 	}
 
@@ -597,31 +616,31 @@ public class BackpackScreenHandler extends ScreenHandler {
 	 * yang mengincar dalam radius 8x5x8), lalu pemain tidur di bed sementara di lantai seperti tidur biasa (lihat FloorSleep).
 	 * Spawn point TIDAK diubah sama sekali karena tidak ada blok bed yang dipakai.
 	 */
-	private void sleepThroughNight(PlayerEntity player) {
-		if (!(player.getWorld() instanceof ServerWorld serverWorld) || !(player instanceof ServerPlayerEntity serverPlayer)
+	private void sleepThroughNight(Player player) {
+		if (!(player.level() instanceof ServerLevel serverWorld) || !(player instanceof ServerPlayer serverPlayer)
 				|| !hasBedModule()) {
 			return;
 		}
-		if (serverWorld.getRegistryKey() != World.OVERWORLD) {
-			player.sendMessage(Text.translatable("message.workshop_utilities.sleep.wrong_dimension"), true);
+		if (serverWorld.dimension() != Level.OVERWORLD) {
+			player.sendOverlayMessage(Component.translatable("message.workshop_utilities.sleep.wrong_dimension"));
 			return;
 		}
 		if (!isSleepTime(serverWorld)) {
-			player.sendMessage(Text.translatable("message.workshop_utilities.sleep.not_night"), true);
+			player.sendOverlayMessage(Component.translatable("message.workshop_utilities.sleep.not_night"));
 			return;
 		}
-		if (!serverWorld.getGameRules().getBoolean(GameRules.DO_DAYLIGHT_CYCLE)) {
-			player.sendMessage(Text.translatable("message.workshop_utilities.sleep.no_cycle"), true);
+		if (!serverWorld.getGameRules().get(GameRules.ADVANCE_TIME)) {
+			player.sendOverlayMessage(Component.translatable("message.workshop_utilities.sleep.no_cycle"));
 			return;
 		}
-		Vec3d pos = player.getPos();
-		Box area = new Box(pos.x - 8.0, pos.y - 5.0, pos.z - 8.0, pos.x + 8.0, pos.y + 5.0, pos.z + 8.0);
-		List<HostileEntity> monsters = serverWorld.getEntitiesByClass(HostileEntity.class, area,
+		Vec3 pos = player.position();
+		AABB area = new AABB(pos.x - 8.0, pos.y - 5.0, pos.z - 8.0, pos.x + 8.0, pos.y + 5.0, pos.z + 8.0);
+		List<Monster> monsters = serverWorld.getEntitiesOfClass(Monster.class, area,
 				mob -> mob.isAlive() && (mob.getTarget() == player
-						|| !(mob instanceof AbstractPiglinEntity || mob instanceof ZombifiedPiglinEntity
-						|| mob instanceof EndermanEntity)));
+						|| !(mob instanceof AbstractPiglin || mob instanceof ZombifiedPiglin
+						|| mob instanceof Enderman)));
 		if (!monsters.isEmpty()) {
-			player.sendMessage(Text.translatable("message.workshop_utilities.sleep.monsters"), true);
+			player.sendOverlayMessage(Component.translatable("message.workshop_utilities.sleep.monsters"));
 			return;
 		}
 
@@ -629,7 +648,7 @@ public class BackpackScreenHandler extends ScreenHandler {
 			return;
 		}
 		// Pemain tidur di bed sementara (hilang saat bangun) dengan alur waktu seperti bed biasa. Lihat FloorSleep.
-		long next = serverWorld.getTimeOfDay() + 24000L;
+		long next = serverWorld.getDefaultClockTime() + 24000L;
 		FloorSleep.start(serverPlayer, next - next % 24000L);
 	}
 
@@ -646,18 +665,18 @@ public class BackpackScreenHandler extends ScreenHandler {
 	}
 
 	/** Pindahkan item dari inventory (tanpa hotbar) yang jenisnya sudah ada di dalam tas. */
-	private void quickStack(PlayerEntity player) {
+	private void quickStack(Player player) {
 		List<Item> present = new ArrayList<>();
 		for (int i = 0; i < this.backpackSlots; i++) {
-			ItemStack stack = this.slots.get(i).getStack();
+			ItemStack stack = this.slots.get(i).getItem();
 			if (!stack.isEmpty() && !present.contains(stack.getItem())) {
 				present.add(stack.getItem());
 			}
 		}
 		for (int i = inventoryStart(); i < inventoryEnd(); i++) {
 			Slot slot = this.slots.get(i);
-			ItemStack stack = slot.getStack();
-			if (stack.isEmpty() || !slot.canTakeItems(player) || !present.contains(stack.getItem())) {
+			ItemStack stack = slot.getItem();
+			if (stack.isEmpty() || !slot.mayPickup(player) || !present.contains(stack.getItem())) {
 				continue;
 			}
 			moveToBackpack(slot, stack);
@@ -665,11 +684,11 @@ public class BackpackScreenHandler extends ScreenHandler {
 	}
 
 	/** Pindahkan semua item inventory (tanpa hotbar) ke tas. */
-	private void depositAll(PlayerEntity player) {
+	private void depositAll(Player player) {
 		for (int i = inventoryStart(); i < inventoryEnd(); i++) {
 			Slot slot = this.slots.get(i);
-			ItemStack stack = slot.getStack();
-			if (stack.isEmpty() || !slot.canTakeItems(player)) {
+			ItemStack stack = slot.getItem();
+			if (stack.isEmpty() || !slot.mayPickup(player)) {
 				continue;
 			}
 			moveToBackpack(slot, stack);
@@ -677,49 +696,49 @@ public class BackpackScreenHandler extends ScreenHandler {
 	}
 
 	private void moveToBackpack(Slot from, ItemStack stack) {
-		this.insertItem(stack, 0, this.backpackSlots, false);
+		this.moveItemStackTo(stack, 0, this.backpackSlots, false);
 		if (stack.isEmpty()) {
-			from.setStack(ItemStack.EMPTY);
+			from.set(ItemStack.EMPTY);
 		} else {
-			from.markDirty();
+			from.setChanged();
 		}
 	}
 
 	/** Pindahkan semua isi tas ke inventory pemain (selama masih ada tempat). */
-	private void takeAll(PlayerEntity player) {
+	private void takeAll(Player player) {
 		for (int i = 0; i < this.backpackSlots; i++) {
 			Slot slot = this.slots.get(i);
-			ItemStack stack = slot.getStack();
+			ItemStack stack = slot.getItem();
 			if (stack.isEmpty()) {
 				continue;
 			}
-			this.insertItem(stack, inventoryStart(), hotbarEnd(), true);
+			this.moveItemStackTo(stack, inventoryStart(), hotbarEnd(), true);
 			if (stack.isEmpty()) {
-				slot.setStack(ItemStack.EMPTY);
+				slot.set(ItemStack.EMPTY);
 			} else {
-				slot.markDirty();
+				slot.setChanged();
 			}
 		}
 	}
 
 	/** Gabungkan tumpukan sejenis lalu urutkan berdasarkan urutan registrasi item. Slot terkunci dilewati. */
-	private void sortRange(PlayerEntity player, int from, int to) {
+	private void sortRange(Player player, int from, int to) {
 		List<Slot> targets = new ArrayList<>();
 		List<ItemStack> stacks = new ArrayList<>();
 		for (int i = from; i < to; i++) {
 			Slot slot = this.slots.get(i);
-			if (!slot.canTakeItems(player)) {
+			if (!slot.mayPickup(player)) {
 				continue;
 			}
 			targets.add(slot);
-			ItemStack stack = slot.getStack();
+			ItemStack stack = slot.getItem();
 			if (!stack.isEmpty()) {
 				stacks.add(stack.copy());
 			}
 		}
 		List<ItemStack> sorted = mergeAndSort(stacks);
 		for (int i = 0; i < targets.size(); i++) {
-			targets.get(i).setStack(i < sorted.size() ? sorted.get(i) : ItemStack.EMPTY);
+			targets.get(i).set(i < sorted.size() ? sorted.get(i) : ItemStack.EMPTY);
 		}
 	}
 
@@ -731,17 +750,17 @@ public class BackpackScreenHandler extends ScreenHandler {
 				if (rest.isEmpty()) {
 					break;
 				}
-				if (existing.getCount() < existing.getMaxCount() && ItemStack.areItemsAndComponentsEqual(existing, rest)) {
-					int move = Math.min(rest.getCount(), existing.getMaxCount() - existing.getCount());
-					existing.increment(move);
-					rest.decrement(move);
+				if (existing.getCount() < existing.getMaxStackSize() && ItemStack.isSameItemSameComponents(existing, rest)) {
+					int move = Math.min(rest.getCount(), existing.getMaxStackSize() - existing.getCount());
+					existing.grow(move);
+					rest.shrink(move);
 				}
 			}
 			if (!rest.isEmpty()) {
 				out.add(rest);
 			}
 		}
-		out.sort(Comparator.comparingInt((ItemStack s) -> Registries.ITEM.getRawId(s.getItem()))
+		out.sort(Comparator.comparingInt((ItemStack s) -> BuiltInRegistries.ITEM.getId(s.getItem()))
 				.thenComparingInt(s -> -s.getCount()));
 		return out;
 	}
@@ -749,33 +768,33 @@ public class BackpackScreenHandler extends ScreenHandler {
 	// ------------------------------------------------------------------ handler dasar
 
 	@Override
-	public ItemStack quickMove(PlayerEntity player, int slotIndex) {
+	public ItemStack quickMoveStack(Player player, int slotIndex) {
 		Slot slot = this.slots.get(slotIndex);
-		if (!slot.hasStack() || !slot.canTakeItems(player)) {
+		if (!slot.hasItem() || !slot.mayPickup(player)) {
 			return ItemStack.EMPTY;
 		}
 		if (slotIndex >= hotbarEnd()) {
 			return quickMoveExtra(player, slot, slotIndex);
 		}
-		ItemStack stack = slot.getStack();
+		ItemStack stack = slot.getItem();
 		ItemStack original = stack.copy();
 		if (slotIndex < this.backpackSlots) {
-			if (!this.insertItem(stack, this.backpackSlots, hotbarEnd(), true)) {
+			if (!this.moveItemStackTo(stack, this.backpackSlots, hotbarEnd(), true)) {
 				return ItemStack.EMPTY;
 			}
-		} else if (!this.insertItem(stack, 0, this.backpackSlots, false)) {
+		} else if (!this.moveItemStackTo(stack, 0, this.backpackSlots, false)) {
 			return ItemStack.EMPTY;
 		}
 		if (stack.isEmpty()) {
-			slot.setStack(ItemStack.EMPTY);
+			slot.set(ItemStack.EMPTY);
 		} else {
-			slot.markDirty();
+			slot.setChanged();
 		}
 		return original;
 	}
 
 	@Override
-	public boolean canUse(PlayerEntity player) {
+	public boolean stillValid(Player player) {
 		if (this.backpackStack.isEmpty()) {
 			return true;
 		}
@@ -785,9 +804,9 @@ public class BackpackScreenHandler extends ScreenHandler {
 			return live.getItem() instanceof BackpackItem item && item.getTier() == this.tier;
 		}
 		// Tutup otomatis bila tas sudah tidak ada di inventory (dibuang, hilang, dll).
-		PlayerInventory inventory = player.getInventory();
-		for (int i = 0; i < inventory.size(); i++) {
-			if (inventory.getStack(i) == this.backpackStack) {
+		Inventory inventory = player.getInventory();
+		for (int i = 0; i < inventory.getContainerSize(); i++) {
+			if (inventory.getItem(i) == this.backpackStack) {
 				return true;
 			}
 		}
@@ -795,15 +814,15 @@ public class BackpackScreenHandler extends ScreenHandler {
 	}
 
 	@Override
-	public void onClosed(PlayerEntity player) {
-		super.onClosed(player);
-		if (!player.getWorld().isClient) {
+	public void removed(Player player) {
+		super.removed(player);
+		if (!player.level().isClientSide()) {
 			// Seperti crafting table vanilla: isi grid dikembalikan ke pemain saat GUI ditutup.
-			this.dropInventory(player, this.craftGrid);
+			this.clearContainer(player, this.craftGrid);
 			// Seperti Uncrafting Table: input dikembalikan, dan hasil yang sudah dikonsumsi (committed) tidak boleh hilang.
-			this.dropInventory(player, this.uncraftInput);
+			this.clearContainer(player, this.uncraftInput);
 			if (this.uncraftCommitted) {
-				this.dropInventory(player, this.uncraftOutput);
+				this.clearContainer(player, this.uncraftOutput);
 			}
 			tickSmelting();
 		}
@@ -813,74 +832,75 @@ public class BackpackScreenHandler extends ScreenHandler {
 	// ------------------------------------------------------------------ crafting
 
 	@Override
-	public void onContentChanged(Inventory inventory) {
+	public void slotsChanged(Container inventory) {
 		if (inventory == this.craftGrid) {
 			updateCraftResult();
 		}
 		if (inventory == this.uncraftInput && !this.uncraftSuppress) {
 			refreshUncraft();
 		}
-		super.onContentChanged(inventory);
+		super.slotsChanged(inventory);
 	}
 
 	/** Sama dengan CraftingScreenHandler.updateResult vanilla, hanya aktif bila modul Crafting Table terpasang. */
 	private void updateCraftResult() {
-		World world = this.player.getWorld();
-		if (world.isClient) {
+		Level world = this.player.level();
+		if (world.isClientSide()) {
 			return;
 		}
 		ItemStack result = ItemStack.EMPTY;
 		if (hasModule(TYPE_CRAFTING)) {
 			List<ItemStack> stacks = new ArrayList<>(9);
 			for (int i = 0; i < 9; i++) {
-				stacks.add(this.craftGrid.getStack(i));
+				stacks.add(this.craftGrid.getItem(i));
 			}
-			CraftingRecipeInput input = CraftingRecipeInput.create(3, 3, stacks);
-			Optional<RecipeEntry<CraftingRecipe>> match =
-					world.getRecipeManager().getFirstMatch(RecipeType.CRAFTING, input, world);
+			CraftingInput input = CraftingInput.of(3, 3, stacks);
+			Optional<RecipeHolder<CraftingRecipe>> match = world instanceof ServerLevel serverWorld
+					? serverWorld.recipeAccess().getRecipeFor(RecipeType.CRAFTING, input, serverWorld)
+					: Optional.empty();
 			if (match.isPresent()) {
-				result = match.get().value().craft(input, world.getRegistryManager());
+				result = match.get().value().assemble(input);
 			}
 		}
-		this.craftResult.setStack(0, result);
+		this.craftResult.setItem(0, result);
 	}
 
 	@Override
-	public boolean canInsertIntoSlot(ItemStack stack, Slot slot) {
-		if (slot.inventory == this.craftResult || slot instanceof UncraftOutputSlot
+	public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) {
+		if (slot.container == this.craftResult || slot instanceof UncraftOutputSlot
 				|| (slot instanceof SmeltSlot smeltSlot && smeltSlot.role == 2)
 				|| (slot instanceof ToolSlot && !(hasToolsHolder() && toolsShown()))) {
 			return false;
 		}
-		return super.canInsertIntoSlot(stack, slot);
+		return super.canTakeItemForPickAll(stack, slot);
 	}
 
-	private ItemStack quickMoveExtra(PlayerEntity player, Slot slot, int slotIndex) {
+	private ItemStack quickMoveExtra(Player player, Slot slot, int slotIndex) {
 		if (slotIndex >= uncraftOutputSlot(0) && slotIndex <= uncraftOutputSlot(8)) {
 			return quickMoveUncraftOutputs(player);
 		}
-		ItemStack stack = slot.getStack();
+		ItemStack stack = slot.getItem();
 		ItemStack original = stack.copy();
 		int smeltBase = smeltSlot(0, 0);
 		boolean result = slotIndex == craftResultSlot();
 		boolean smeltOutput = slotIndex >= smeltBase && slotIndex < smeltBase + FURNACES * 3 && (slotIndex - smeltBase) % 3 == 2;
-		if (!this.insertItem(stack, inventoryStart(), hotbarEnd(), result || smeltOutput)) {
+		if (!this.moveItemStackTo(stack, inventoryStart(), hotbarEnd(), result || smeltOutput)) {
 			return ItemStack.EMPTY;
 		}
 		if (result) {
-			slot.onQuickTransfer(stack, original);
+			slot.onQuickCraft(stack, original);
 		}
 		if (stack.isEmpty()) {
-			slot.setStack(ItemStack.EMPTY);
+			slot.set(ItemStack.EMPTY);
 		} else {
-			slot.markDirty();
+			slot.setChanged();
 		}
 		if (stack.getCount() == original.getCount()) {
 			return ItemStack.EMPTY;
 		}
-		slot.onTakeItem(player, stack);
+		slot.onTake(player, stack);
 		if (result) {
-			player.dropItem(stack, false);
+			player.drop(stack, false, Prediction.PREDICTED);
 		}
 		return original;
 	}
@@ -888,8 +908,8 @@ public class BackpackScreenHandler extends ScreenHandler {
 	// ------------------------------------------------------------------ uncrafting (modul Uncrafting)
 
 	private boolean uncraftOutputsEmpty() {
-		for (int i = 0; i < this.uncraftOutput.size(); i++) {
-			if (!this.uncraftOutput.getStack(i).isEmpty()) {
+		for (int i = 0; i < this.uncraftOutput.getContainerSize(); i++) {
+			if (!this.uncraftOutput.getItem(i).isEmpty()) {
 				return false;
 			}
 		}
@@ -898,7 +918,7 @@ public class BackpackScreenHandler extends ScreenHandler {
 
 	/** Hitung ulang pilihan resep dan preview hasil dari item di slot input (server saja). */
 	private void refreshUncraft() {
-		if (this.player.getWorld().isClient) {
+		if (this.player.level().isClientSide()) {
 			return;
 		}
 		if (this.uncraftCommitted) {
@@ -907,9 +927,9 @@ public class BackpackScreenHandler extends ScreenHandler {
 			}
 			this.uncraftCommitted = false;
 		}
-		ItemStack in = this.uncraftInput.getStack(0);
+		ItemStack in = this.uncraftInput.getItem(0);
 		this.uncraftOptions = hasModule(TYPE_UNCRAFTING)
-				? UncraftRecipes.find(this.player.getWorld(), in) : List.of();
+				? UncraftRecipes.find(this.player.level(), in) : List.of();
 		Item item = in.isEmpty() ? null : in.getItem();
 		if (item != this.uncraftLastItem) {
 			this.uncraftSelected = 0;
@@ -922,13 +942,13 @@ public class BackpackScreenHandler extends ScreenHandler {
 	}
 
 	private void showUncraft() {
-		for (int i = 0; i < this.uncraftOutput.size(); i++) {
-			this.uncraftOutput.setStack(i, ItemStack.EMPTY);
+		for (int i = 0; i < this.uncraftOutput.getContainerSize(); i++) {
+			this.uncraftOutput.setItem(i, ItemStack.EMPTY);
 		}
 		if (!this.uncraftOptions.isEmpty()) {
 			List<ItemStack> grid = this.uncraftOptions.get(this.uncraftSelected).grid();
 			for (int i = 0; i < 9; i++) {
-				this.uncraftOutput.setStack(i, grid.get(i).copy());
+				this.uncraftOutput.setItem(i, grid.get(i).copy());
 			}
 		}
 		this.uncraftProps.set(0, this.uncraftSelected);
@@ -961,7 +981,7 @@ public class BackpackScreenHandler extends ScreenHandler {
 	 * seluruh grid menjadi item nyata; setelah grid kosong, preview baru muncul lagi bila input masih cukup.
 	 */
 	private void onUncraftOutputTaken() {
-		if (this.player.getWorld().isClient) {
+		if (this.player.level().isClientSide()) {
 			return;
 		}
 		if (!this.uncraftCommitted) {
@@ -970,10 +990,10 @@ public class BackpackScreenHandler extends ScreenHandler {
 			}
 			UncraftRecipes.Option option = this.uncraftOptions.get(this.uncraftSelected);
 			this.uncraftSuppress = true;
-			ItemStack in = this.uncraftInput.getStack(0);
-			in.decrement(option.resultCount());
+			ItemStack in = this.uncraftInput.getItem(0);
+			in.shrink(option.resultCount());
 			if (in.isEmpty()) {
-				this.uncraftInput.setStack(0, ItemStack.EMPTY);
+				this.uncraftInput.setItem(0, ItemStack.EMPTY);
 			}
 			this.uncraftSuppress = false;
 			this.uncraftCommitted = true;
@@ -987,30 +1007,30 @@ public class BackpackScreenHandler extends ScreenHandler {
 	}
 
 	/** Shift-click pada hasil Uncrafting: pindahkan semua bahan sekaligus ke inventory pemain. */
-	private ItemStack quickMoveUncraftOutputs(PlayerEntity player) {
+	private ItemStack quickMoveUncraftOutputs(Player player) {
 		List<Integer> targets = new ArrayList<>();
 		for (int i = 0; i < 9; i++) {
-			if (this.slots.get(uncraftOutputSlot(i)).hasStack()) {
+			if (this.slots.get(uncraftOutputSlot(i)).hasItem()) {
 				targets.add(uncraftOutputSlot(i));
 			}
 		}
 		ItemStack moved = ItemStack.EMPTY;
 		for (int index : targets) {
 			Slot s = this.slots.get(index);
-			ItemStack st = s.getStack();
+			ItemStack st = s.getItem();
 			if (st.isEmpty()) {
 				continue;
 			}
 			ItemStack before = st.copy();
-			if (!this.insertItem(st, inventoryStart(), hotbarEnd(), true)) {
+			if (!this.moveItemStackTo(st, inventoryStart(), hotbarEnd(), true)) {
 				continue;
 			}
 			if (st.isEmpty()) {
-				s.setStack(ItemStack.EMPTY);
+				s.set(ItemStack.EMPTY);
 			} else {
-				s.markDirty();
+				s.setChanged();
 			}
-			s.onTakeItem(player, before);
+			s.onTake(player, before);
 			if (moved.isEmpty()) {
 				moved = before;
 			}
@@ -1022,9 +1042,9 @@ public class BackpackScreenHandler extends ScreenHandler {
 
 	/** Dipanggil server tiap tick selagi GUI terbuka. */
 	@Override
-	public void sendContentUpdates() {
+	public void broadcastChanges() {
 		tickSmelting();
-		super.sendContentUpdates();
+		super.broadcastChanges();
 	}
 
 	/**
@@ -1032,11 +1052,11 @@ public class BackpackScreenHandler extends ScreenHandler {
 	 * tas baru dibuka, selisihnya adalah waktu tas ditutup, sehingga hasilnya sama dengan furnace yang terus berjalan.
 	 */
 	private void tickSmelting() {
-		World world = this.player.getWorld();
-		if (world.isClient || this.backpackStack.isEmpty() || this.simulating) {
+		Level world = this.player.level();
+		if (world.isClientSide() || this.backpackStack.isEmpty() || this.simulating) {
 			return;
 		}
-		long now = world.getTime();
+		long now = world.getGameTime();
 		if (this.lastSmeltTime < 0 || this.lastSmeltTime > now) {
 			this.lastSmeltTime = now;
 		}
@@ -1066,55 +1086,75 @@ public class BackpackScreenHandler extends ScreenHandler {
 		}
 	}
 
-	private static int fuelTime(ItemStack fuel) {
-		if (fuel.isEmpty()) {
+	/**
+	 * Sejak 26.3 FuelValues dihapus: bahan bakar ditandai item component COOKING_FUEL dan waktu bakarnya di-resolve
+	 * terhadap ServerLevel. Di server dipakai logika vanilla (lewat {@link AbstractFurnaceInvoker}) pada Furnace
+	 * sementara; di client (tidak punya ServerLevel) cukup cek ada-tidaknya component.
+	 */
+	private static AbstractFurnaceBlockEntity scratchFurnace;
+
+	private static AbstractFurnaceBlockEntity scratchFurnace() {
+		if (scratchFurnace == null) {
+			scratchFurnace = new FurnaceBlockEntity(BlockPos.ZERO, Blocks.FURNACE.defaultBlockState());
+		}
+		return scratchFurnace;
+	}
+
+	private static int fuelTime(Level world, ItemStack fuel) {
+		if (fuel.isEmpty() || !fuel.has(DataComponents.COOKING_FUEL)) {
 			return 0;
 		}
-		return AbstractFurnaceBlockEntity.createFuelTimeMap().getOrDefault(fuel.getItem(), 0);
+		if (world instanceof ServerLevel serverWorld) {
+			return ((AbstractFurnaceInvoker) scratchFurnace()).workshop_utilities$getBurnDuration(serverWorld, fuel);
+		}
+		return 1;
 	}
 
-	private static boolean isFuel(ItemStack stack) {
-		return fuelTime(stack) > 0;
+	private static boolean isFuel(Level world, ItemStack stack) {
+		return !stack.isEmpty() && stack.has(DataComponents.COOKING_FUEL);
 	}
 
-	private static AbstractCookingRecipe findRecipe(World world, int furnace, ItemStack input) {
-		SingleStackRecipeInput single = new SingleStackRecipeInput(input);
-		RecipeManager manager = world.getRecipeManager();
+	private static AbstractCookingRecipe findRecipe(Level world, int furnace, ItemStack input) {
+		if (!(world instanceof ServerLevel serverWorld)) {
+			return null;
+		}
+		SingleRecipeInput single = new SingleRecipeInput(input);
+		RecipeManager manager = serverWorld.recipeAccess();
 		if (furnace == 0) {
-			return manager.getFirstMatch(RecipeType.SMELTING, single, world)
+			return manager.getRecipeFor(RecipeType.SMELTING, single, serverWorld)
 					.map(entry -> (AbstractCookingRecipe) entry.value()).orElse(null);
 		}
 		if (furnace == 1) {
-			return manager.getFirstMatch(RecipeType.BLASTING, single, world)
+			return manager.getRecipeFor(RecipeType.BLASTING, single, serverWorld)
 					.map(entry -> (AbstractCookingRecipe) entry.value()).orElse(null);
 		}
-		return manager.getFirstMatch(RecipeType.SMOKING, single, world)
+		return manager.getRecipeFor(RecipeType.SMOKING, single, serverWorld)
 				.map(entry -> (AbstractCookingRecipe) entry.value()).orElse(null);
 	}
 
-	private boolean canAccept(World world, AbstractCookingRecipe recipe, int outIndex) {
+	private boolean canAccept(Level world, AbstractCookingRecipe recipe, int outIndex) {
 		if (recipe == null) {
 			return false;
 		}
-		ItemStack result = recipe.getResult(world.getRegistryManager());
+		ItemStack result = recipe.assemble(new SingleRecipeInput(ItemStack.EMPTY));
 		if (result.isEmpty()) {
 			return false;
 		}
-		ItemStack output = this.smelt.getStack(outIndex);
+		ItemStack output = this.smelt.getItem(outIndex);
 		if (output.isEmpty()) {
 			return true;
 		}
-		if (!ItemStack.areItemsAndComponentsEqual(output, result)) {
+		if (!ItemStack.isSameItemSameComponents(output, result)) {
 			return false;
 		}
-		if (output.getCount() < 64 && output.getCount() < output.getMaxCount()) {
+		if (output.getCount() < 64 && output.getCount() < output.getMaxStackSize()) {
 			return true;
 		}
-		return output.getCount() < result.getMaxCount();
+		return output.getCount() < result.getMaxStackSize();
 	}
 
 	/** Langkah furnace vanilla (AbstractFurnaceBlockEntity.tick) yang diulang {@code ticks} kali. True bila item berubah. */
-	private boolean simulateFurnace(World world, int f, long ticks) {
+	private boolean simulateFurnace(Level world, int f, long ticks) {
 		int in = f * 3;
 		int fuelIndex = in + 1;
 		int out = in + 2;
@@ -1125,24 +1165,24 @@ public class BackpackScreenHandler extends ScreenHandler {
 			if (this.smeltProps.get(p) > 0) {
 				this.smeltProps.set(p, this.smeltProps.get(p) - 1);
 			}
-			ItemStack input = this.smelt.getStack(in);
-			ItemStack fuel = this.smelt.getStack(fuelIndex);
+			ItemStack input = this.smelt.getItem(in);
+			ItemStack fuel = this.smelt.getItem(fuelIndex);
 			boolean hasInput = !input.isEmpty();
 			boolean hasFuel = !fuel.isEmpty();
 			if (this.smeltProps.get(p) > 0 || (hasFuel && hasInput)) {
 				AbstractCookingRecipe recipe = hasInput ? cachedRecipe(world, f, input, cache) : null;
 				boolean accept = canAccept(world, recipe, out);
 				if (this.smeltProps.get(p) <= 0 && accept) {
-					int time = fuelTime(fuel);
+					int time = fuelTime(world, fuel);
 					this.smeltProps.set(p, time);
 					this.smeltProps.set(p + 1, time);
 					if (time > 0) {
 						itemsChanged = true;
 						if (hasFuel) {
 							Item item = fuel.getItem();
-							fuel.decrement(1);
+							fuel.shrink(1);
 							if (fuel.isEmpty()) {
-								this.smelt.setStack(fuelIndex,
+								this.smelt.setItem(fuelIndex,
 										item == Items.LAVA_BUCKET ? new ItemStack(Items.BUCKET) : ItemStack.EMPTY);
 							}
 						}
@@ -1150,28 +1190,28 @@ public class BackpackScreenHandler extends ScreenHandler {
 				}
 				if (this.smeltProps.get(p) > 0 && accept) {
 					if (this.smeltProps.get(p + 2) == 0) {
-						this.smeltProps.set(p + 3, recipe.getCookingTime());
+						this.smeltProps.set(p + 3, recipe.cookingTime());
 					}
 					int cook = this.smeltProps.get(p + 2) + 1;
 					this.smeltProps.set(p + 2, cook);
 					if (cook >= this.smeltProps.get(p + 3)) {
 						this.smeltProps.set(p + 2, 0);
-						this.smeltProps.set(p + 3, recipe.getCookingTime());
+						this.smeltProps.set(p + 3, recipe.cookingTime());
 						craftOne(world, recipe, f);
-						this.smeltXp[f] += recipe.getExperience();
+						this.smeltXp[f] += recipe.experience();
 						itemsChanged = true;
 					}
 				} else {
 					this.smeltProps.set(p + 2, 0);
 				}
 			} else if (this.smeltProps.get(p + 2) > 0) {
-				this.smeltProps.set(p + 2, MathHelper.clamp(this.smeltProps.get(p + 2) - 2, 0, this.smeltProps.get(p + 3)));
+				this.smeltProps.set(p + 2, ModMath.clamp(this.smeltProps.get(p + 2) - 2, 0, this.smeltProps.get(p + 3)));
 			}
 			// Berhenti lebih awal bila furnace tidak mungkin berubah lagi (hemat saat menyusul waktu yang lama).
 			if (this.smeltProps.get(p) <= 0 && this.smeltProps.get(p + 2) <= 0) {
-				ItemStack input2 = this.smelt.getStack(in);
-				ItemStack fuel2 = this.smelt.getStack(fuelIndex);
-				boolean could = !input2.isEmpty() && fuelTime(fuel2) > 0
+				ItemStack input2 = this.smelt.getItem(in);
+				ItemStack fuel2 = this.smelt.getItem(fuelIndex);
+				boolean could = !input2.isEmpty() && fuelTime(world, fuel2) > 0
 						&& canAccept(world, cachedRecipe(world, f, input2, cache), out);
 				if (!could) {
 					break;
@@ -1181,36 +1221,36 @@ public class BackpackScreenHandler extends ScreenHandler {
 		return itemsChanged;
 	}
 
-	private static AbstractCookingRecipe cachedRecipe(World world, int f, ItemStack input,
+	private static AbstractCookingRecipe cachedRecipe(Level world, int f, ItemStack input,
 													  Map<Item, Optional<AbstractCookingRecipe>> cache) {
 		return cache.computeIfAbsent(input.getItem(), item -> Optional.ofNullable(findRecipe(world, f, input))).orElse(null);
 	}
 
-	private void craftOne(World world, AbstractCookingRecipe recipe, int f) {
+	private void craftOne(Level world, AbstractCookingRecipe recipe, int f) {
 		int in = f * 3;
 		int fuelIndex = in + 1;
 		int out = in + 2;
-		ItemStack input = this.smelt.getStack(in);
-		ItemStack fuel = this.smelt.getStack(fuelIndex);
-		ItemStack result = recipe.getResult(world.getRegistryManager());
-		ItemStack output = this.smelt.getStack(out);
+		ItemStack input = this.smelt.getItem(in);
+		ItemStack fuel = this.smelt.getItem(fuelIndex);
+		ItemStack result = recipe.assemble(new SingleRecipeInput(input));
+		ItemStack output = this.smelt.getItem(out);
 		if (output.isEmpty()) {
-			this.smelt.setStack(out, result.copy());
-		} else if (ItemStack.areItemsAndComponentsEqual(output, result)) {
-			output.increment(result.getCount());
+			this.smelt.setItem(out, result.copy());
+		} else if (ItemStack.isSameItemSameComponents(output, result)) {
+			output.grow(result.getCount());
 		}
-		if (input.isOf(Items.WET_SPONGE) && !fuel.isEmpty() && fuel.isOf(Items.BUCKET)) {
-			this.smelt.setStack(fuelIndex, new ItemStack(Items.WATER_BUCKET));
+		if (input.is(Items.WET_SPONGE) && !fuel.isEmpty() && fuel.is(Items.BUCKET)) {
+			this.smelt.setItem(fuelIndex, new ItemStack(Items.WATER_BUCKET));
 		}
-		input.decrement(1);
+		input.shrink(1);
 		if (input.isEmpty()) {
-			this.smelt.setStack(in, ItemStack.EMPTY);
+			this.smelt.setItem(in, ItemStack.EMPTY);
 		}
 	}
 
 	/** XP hasil smelting dibayarkan saat pemain mengambil hasil, sebagai orb XP seperti furnace vanilla. */
-	private void giveSmeltXp(PlayerEntity player, int furnace) {
-		if (player.getWorld().isClient || !(player.getWorld() instanceof ServerWorld serverWorld)) {
+	private void giveSmeltXp(Player player, int furnace) {
+		if (player.level().isClientSide() || !(player.level() instanceof ServerLevel serverWorld)) {
 			return;
 		}
 		float amount = this.smeltXp[furnace];
@@ -1218,13 +1258,13 @@ public class BackpackScreenHandler extends ScreenHandler {
 			return;
 		}
 		this.smeltXp[furnace] = 0.0F;
-		int whole = MathHelper.floor(amount);
+		int whole = Mth.floor(amount);
 		float fraction = amount - whole;
 		if (fraction > 0.0F && Math.random() < fraction) {
 			whole++;
 		}
 		if (whole > 0) {
-			ExperienceOrbEntity.spawn(serverWorld, player.getPos(), whole);
+			ExperienceOrb.award(serverWorld, player.position(), whole);
 		}
 	}
 
@@ -1232,18 +1272,18 @@ public class BackpackScreenHandler extends ScreenHandler {
 
 	/** Slot modul: hanya Crafting / Furnace / Blast Furnace / Smoker / Uncrafting Module, satu per jenis, dan tidak bisa diambil selagi panelnya berisi. */
 	private class ModuleSlot extends Slot {
-		ModuleSlot(Inventory inventory, int index) {
-			super(inventory, index, 0, 0);
+		ModuleSlot(Container inventory, int index) {
+			super(inventory, index, 0, 0, Slot.Section.CONTAINER);
 		}
 
 		@Override
-		public boolean canInsert(ItemStack stack) {
+		public boolean mayPlace(ItemStack stack) {
 			int type = moduleTypeOf(stack);
 			if (type < 0) {
 				return false;
 			}
 			for (int i = 0; i < MODULE_COUNT; i++) {
-				if (i != this.getIndex() && moduleTypeOf(BackpackScreenHandler.this.modules.getStack(i)) == type) {
+				if (i != this.getContainerSlot() && moduleTypeOf(BackpackScreenHandler.this.modules.getItem(i)) == type) {
 					return false;
 				}
 			}
@@ -1251,13 +1291,13 @@ public class BackpackScreenHandler extends ScreenHandler {
 		}
 
 		@Override
-		public int getMaxItemCount() {
+		public int getMaxStackSize() {
 			return 1;
 		}
 
 		@Override
-		public boolean canTakeItems(PlayerEntity player) {
-			int type = moduleTypeOf(this.getStack());
+		public boolean mayPickup(Player player) {
+			int type = moduleTypeOf(this.getItem());
 			return type < 0 || !moduleBusy(type);
 		}
 	}
@@ -1269,81 +1309,81 @@ public class BackpackScreenHandler extends ScreenHandler {
 	private class SideModuleSlot extends Slot {
 		private final Item accepts;
 
-		SideModuleSlot(Inventory inventory, int index, Item accepts) {
-			super(inventory, index, 0, 0);
+		SideModuleSlot(Container inventory, int index, Item accepts) {
+			super(inventory, index, 0, 0, Slot.Section.CONTAINER);
 			this.accepts = accepts;
 		}
 
 		@Override
-		public boolean canInsert(ItemStack stack) {
-			return stack.isOf(this.accepts);
+		public boolean mayPlace(ItemStack stack) {
+			return stack.is(this.accepts);
 		}
 
 		@Override
-		public int getMaxItemCount() {
+		public int getMaxStackSize() {
 			return 1;
 		}
 
 		@Override
-		public boolean canTakeItems(PlayerEntity player) {
+		public boolean mayPickup(Player player) {
 			return this.accepts != ModItems.TOOLS_HOLDER_MODULE || !toolsBusy();
 		}
 	}
 
 	/** Slot isi Tools Holder: hanya tools / senjata / sejenisnya, satu item per slot, dan hanya aktif bila modulnya terpasang. */
 	private class ToolSlot extends Slot {
-		ToolSlot(Inventory inventory, int index) {
-			super(inventory, index, 0, 0);
+		ToolSlot(Container inventory, int index) {
+			super(inventory, index, 0, 0, Slot.Section.CONTAINER);
 		}
 
 		@Override
-		public boolean canInsert(ItemStack stack) {
+		public boolean mayPlace(ItemStack stack) {
 			return hasToolsHolder() && isHoldableTool(stack);
 		}
 
 		@Override
-		public int getMaxItemCount() {
+		public int getMaxStackSize() {
 			return 1;
 		}
 	}
 
 	/** Slot input modul Uncrafting: menerima item apa pun (seperti Uncrafting Table), asal modulnya terpasang. */
 	private class UncraftInputSlot extends Slot {
-		UncraftInputSlot(Inventory inventory, int index) {
-			super(inventory, index, 0, 0);
+		UncraftInputSlot(Container inventory, int index) {
+			super(inventory, index, 0, 0, Slot.Section.INPUT);
 		}
 
 		@Override
-		public boolean canInsert(ItemStack stack) {
+		public boolean mayPlace(ItemStack stack) {
 			return hasModule(TYPE_UNCRAFTING);
 		}
 	}
 
 	/** Slot hasil modul Uncrafting: hanya bisa diambil; pengambilan memicu {@link #onUncraftOutputTaken()}. */
 	private class UncraftOutputSlot extends Slot {
-		UncraftOutputSlot(Inventory inventory, int index) {
-			super(inventory, index, 0, 0);
+		UncraftOutputSlot(Container inventory, int index) {
+			super(inventory, index, 0, 0, Slot.Section.RESULT);
 		}
 
 		@Override
-		public boolean canInsert(ItemStack stack) {
+		public boolean mayPlace(ItemStack stack) {
 			return false;
 		}
 
 		@Override
-		public void onTakeItem(PlayerEntity player, ItemStack stack) {
+		public void onTake(Player player, ItemStack stack) {
 			onUncraftOutputTaken();
-			super.onTakeItem(player, stack);
+			super.onTake(player, stack);
 		}
 	}
 
 	private class CraftGridSlot extends Slot {
-		CraftGridSlot(Inventory inventory, int index) {
-			super(inventory, index, 0, 0);
+		CraftGridSlot(Container inventory, int index) {
+			super(inventory, index, 0, 0, Slot.Section.INPUT);
 		}
 
 		@Override
-		public boolean canInsert(ItemStack stack) {
+		public boolean mayPlace(ItemStack stack) {
 			return hasModule(TYPE_CRAFTING);
 		}
 	}
@@ -1353,66 +1393,66 @@ public class BackpackScreenHandler extends ScreenHandler {
 		private final int furnace;
 		final int role;
 
-		SmeltSlot(Inventory inventory, int index, int furnace, int role) {
-			super(inventory, index, 0, 0);
+		SmeltSlot(Container inventory, int index, int furnace, int role) {
+			super(inventory, index, 0, 0, role == 0 ? Slot.Section.INPUT : role == 1 ? Slot.Section.FUEL : Slot.Section.RESULT);
 			this.furnace = furnace;
 			this.role = role;
 		}
 
 		@Override
-		public boolean canInsert(ItemStack stack) {
+		public boolean mayPlace(ItemStack stack) {
 			if (!hasModule(TYPE_FURNACE + this.furnace)) {
 				return false;
 			}
 			return switch (this.role) {
 				case 0 -> true;
-				case 1 -> isFuel(stack) || stack.isOf(Items.BUCKET);
+				case 1 -> isFuel(BackpackScreenHandler.this.player.level(), stack) || stack.is(Items.BUCKET);
 				default -> false;
 			};
 		}
 
 		@Override
-		public int getMaxItemCount(ItemStack stack) {
-			return this.role == 1 && stack.isOf(Items.BUCKET) ? 1 : super.getMaxItemCount(stack);
+		public int getMaxStackSize(ItemStack stack) {
+			return this.role == 1 && stack.is(Items.BUCKET) ? 1 : super.getMaxStackSize(stack);
 		}
 
 		@Override
-		public void onTakeItem(PlayerEntity player, ItemStack stack) {
+		public void onTake(Player player, ItemStack stack) {
 			if (this.role == 2) {
 				giveSmeltXp(player, this.furnace);
 			}
-			super.onTakeItem(player, stack);
+			super.onTake(player, stack);
 		}
 	}
 
 	private static class BackpackSlot extends Slot {
-		BackpackSlot(Inventory inventory, int index, int x, int y) {
-			super(inventory, index, x, y);
+		BackpackSlot(Container inventory, int index, int x, int y) {
+			super(inventory, index, x, y, Slot.Section.CONTAINER);
 		}
 
 		@Override
-		public boolean canInsert(ItemStack stack) {
+		public boolean mayPlace(ItemStack stack) {
 			return !(stack.getItem() instanceof BackpackItem);
 		}
 	}
 
 	/** Slot inventory pemain; slot tempat tas yang sedang dibuka tidak bisa diambil atau ditimpa. */
 	private class PlayerSlot extends Slot {
-		PlayerSlot(Inventory inventory, int index, int x, int y) {
-			super(inventory, index, x, y);
+		PlayerSlot(Container inventory, int index, int x, int y) {
+			super(inventory, index, x, y, index < 9 ? Slot.Section.HOTBAR : Slot.Section.INVENTORY);
 		}
 
 		private boolean locked() {
-			return this.getIndex() == BackpackScreenHandler.this.properties.get(0);
+			return this.getContainerSlot() == BackpackScreenHandler.this.properties.get(0);
 		}
 
 		@Override
-		public boolean canTakeItems(PlayerEntity player) {
+		public boolean mayPickup(Player player) {
 			return !locked();
 		}
 
 		@Override
-		public boolean canInsert(ItemStack stack) {
+		public boolean mayPlace(ItemStack stack) {
 			return !locked();
 		}
 	}

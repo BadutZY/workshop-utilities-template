@@ -1,20 +1,21 @@
 package com.workshoputilities.backpack;
 
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.NbtComponent;
-import net.minecraft.inventory.Inventories;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.registry.RegistryWrapper;
-import net.minecraft.util.collection.DefaultedList;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.ContainerHelper;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.HolderGetter;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.core.NonNullList;
 
 /**
  * Data modul Backpack (Crafting Table, Furnace, Blast Furnace, Smoker) di custom_data milik ItemStack tas
  * (key "BackpackModules"), terpisah dari isi tas ("BackpackInventory").
  *
- * Yang disimpan: 5 slot modul + 2 slot modul samping (Bed Module dan Tools Holder Module) + 9 slot furnace (input / bahan bakar / hasil untuk 3 furnace),
- * 7 slot isi Tools Holder, status tampil / sembunyi slot tools, timer tiap furnace
+ * Yang disimpan: 5 slot modul + 1 slot modul samping (Bed Module) + 9 slot furnace (input / bahan bakar / hasil untuk 3 furnace), timer tiap furnace
  * (burnTime, fuelTime, cookTime, cookTimeTotal), XP hasil smelting yang belum diambil, dan waktu dunia saat terakhir
  * disimpan. Waktu itu dipakai untuk menyusul smelting yang berjalan selagi tas ditutup (lihat BackpackScreenHandler).
  */
@@ -22,9 +23,9 @@ public final class BackpackModuleData {
 	private static final String KEY = "BackpackModules";
 	private static final String INV = "Inv";
 	private static final String TIMERS = "Timers";
+	private static final String TOOLS_SHOWN = "ToolsShown";
 	private static final String XP = "Xp";
 	private static final String TIME = "Time";
-	private static final String TOOLS_SHOWN = "ToolsShown";
 
 	/** Jumlah slot modul: Crafting, Furnace, Blast Furnace, Smoker, dan Uncrafting. */
 	public static final int MODULES = 5;
@@ -70,48 +71,42 @@ public final class BackpackModuleData {
 
 	/** Isi data modul: item (4 modul lama, 9 slot furnace, lalu modul ke-5; lihat {@link #moduleIndex}/{@link #smeltIndex}), timer, XP tertunda, dan waktu simpan (-1 = belum ada). */
 	public static final class State {
-		public final DefaultedList<ItemStack> items = DefaultedList.ofSize(TOTAL_ITEMS, ItemStack.EMPTY);
+		public final NonNullList<ItemStack> items = NonNullList.withSize(TOTAL_ITEMS, ItemStack.EMPTY);
 		public final int[] timers = new int[TIMER_COUNT];
-		public final float[] xp = new float[FURNACES];
-		public long time = -1L;
 		/** Apakah slot isi Tools Holder ditampilkan di GUI (pilihan pemain lewat tombol di bawah modulnya; bawaan: tampil). */
 		public boolean toolsShown = true;
+		public final float[] xp = new float[FURNACES];
+		public long time = -1L;
 	}
 
-	public static State load(ItemStack backpack, RegistryWrapper.WrapperLookup lookup) {
+	public static State load(ItemStack backpack, HolderGetter.Provider lookup) {
 		State state = new State();
-		NbtComponent data = backpack.get(DataComponentTypes.CUSTOM_DATA);
+		CustomData data = backpack.get(DataComponents.CUSTOM_DATA);
 		if (data == null) {
 			return state;
 		}
-		NbtCompound root = data.copyNbt();
-		if (!root.contains(KEY, NbtElement.COMPOUND_TYPE)) {
+		CompoundTag root = data.copyTag();
+		CompoundTag tag = root.getCompound(KEY).orElse(null);
+		if (tag == null) {
 			return state;
 		}
-		NbtCompound tag = root.getCompound(KEY);
-		if (tag.contains(INV, NbtElement.COMPOUND_TYPE)) {
-			Inventories.readNbt(tag.getCompound(INV), state.items, lookup);
-		}
-		int[] timers = tag.getIntArray(TIMERS);
+		tag.getCompound(INV).ifPresent(inventory -> ContainerHelper.loadAllItems(TagValueInput.create(ProblemReporter.DISCARDING, lookup, inventory), state.items));
+		int[] timers = tag.getIntArray(TIMERS).orElse(new int[0]);
 		for (int i = 0; i < Math.min(timers.length, state.timers.length); i++) {
 			state.timers[i] = timers[i];
 		}
-		int[] xp = tag.getIntArray(XP);
+		int[] xp = tag.getIntArray(XP).orElse(new int[0]);
 		for (int i = 0; i < Math.min(xp.length, state.xp.length); i++) {
 			state.xp[i] = Float.intBitsToFloat(xp[i]);
 		}
-		if (tag.contains(TIME, NbtElement.LONG_TYPE)) {
-			state.time = tag.getLong(TIME);
-		}
-		if (tag.contains(TOOLS_SHOWN, NbtElement.BYTE_TYPE)) {
-			state.toolsShown = tag.getBoolean(TOOLS_SHOWN);
-		}
+		tag.getLong(TIME).ifPresent(time -> state.time = time);
+		tag.getLong(TOOLS_SHOWN).ifPresent(shown -> state.toolsShown = shown != 0L);
 		return state;
 	}
 
-	public static void save(ItemStack backpack, State state, RegistryWrapper.WrapperLookup lookup) {
-		NbtComponent data = backpack.get(DataComponentTypes.CUSTOM_DATA);
-		NbtCompound root = data == null ? new NbtCompound() : data.copyNbt();
+	public static void save(ItemStack backpack, State state, HolderGetter.Provider lookup) {
+		CustomData data = backpack.get(DataComponents.CUSTOM_DATA);
+		CompoundTag root = data == null ? new CompoundTag() : data.copyTag();
 		boolean empty = true;
 		for (ItemStack stack : state.items) {
 			if (!stack.isEmpty()) {
@@ -122,9 +117,10 @@ public final class BackpackModuleData {
 		if (empty) {
 			root.remove(KEY);
 		} else {
-			NbtCompound tag = new NbtCompound();
-			NbtCompound inventory = new NbtCompound();
-			Inventories.writeNbt(inventory, state.items, lookup);
+			CompoundTag tag = new CompoundTag();
+			TagValueOutput view = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, lookup);
+			ContainerHelper.saveAllItems(view, state.items);
+			CompoundTag inventory = view.buildResult();
 			tag.put(INV, inventory);
 			tag.putIntArray(TIMERS, state.timers.clone());
 			int[] xp = new int[state.xp.length];
@@ -137,24 +133,22 @@ public final class BackpackModuleData {
 			root.put(KEY, tag);
 		}
 		if (root.isEmpty()) {
-			backpack.remove(DataComponentTypes.CUSTOM_DATA);
+			backpack.remove(DataComponents.CUSTOM_DATA);
 		} else {
-			backpack.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(root));
+			backpack.set(DataComponents.CUSTOM_DATA, CustomData.of(root));
 		}
 	}
 
 	/** True bila ada item di slot modul / furnace (tas seperti ini tidak boleh di-uncraft karena isinya akan hilang). */
 	public static boolean hasContents(ItemStack backpack) {
-		NbtComponent data = backpack.get(DataComponentTypes.CUSTOM_DATA);
+		CustomData data = backpack.get(DataComponents.CUSTOM_DATA);
 		if (data == null) {
 			return false;
 		}
-		NbtCompound root = data.copyNbt();
-		if (!root.contains(KEY, NbtElement.COMPOUND_TYPE)) {
-			return false;
-		}
-		NbtCompound tag = root.getCompound(KEY);
-		return tag.contains(INV, NbtElement.COMPOUND_TYPE)
-				&& tag.getCompound(INV).getList("Items", NbtElement.COMPOUND_TYPE).size() > 0;
+		CompoundTag root = data.copyTag();
+		return root.getCompound(KEY)
+				.flatMap(tag -> tag.getCompound(INV))
+				.map(inventory -> inventory.getListOrEmpty("Items").size() > 0)
+				.orElse(false);
 	}
 }

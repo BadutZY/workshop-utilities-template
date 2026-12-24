@@ -4,23 +4,23 @@ import com.workshoputilities.ModAdvancements;
 import com.workshoputilities.ModBlocks;
 import com.workshoputilities.ModEnchantments;
 import com.workshoputilities.ModScreenHandlers;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.ItemEnchantmentsComponent;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.inventory.Inventory;
-import net.minecraft.inventory.SimpleInventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.registry.tag.EnchantmentTags;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.ScreenHandlerContext;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.core.Holder;
+import net.minecraft.tags.EnchantmentTags;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.Component;
 
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 
@@ -48,42 +48,42 @@ public class DisenchantingScreenHandler extends PanelScreenHandler {
 	/** Pembagi level: total "min power" semua enchantment dibagi nilai ini (dibulatkan ke atas) = level XP yang didapat. */
 	private static final double LEVEL_DIVISOR = 5.0;
 
-	private final ScreenHandlerContext context;
-	private final PlayerEntity player;
-	private final Inventory input;
-	private final Inventory output = new SimpleInventory(2);
+	private final ContainerLevelAccess context;
+	private final Player player;
+	private final Container input;
+	private final Container output = new SimpleContainer(2);
 
 	private boolean committed = false;
 	private boolean suppress = false;
 	private boolean previewBook = false;
 	private long lastSoundTime = -1;
 
-	public DisenchantingScreenHandler(int syncId, PlayerInventory playerInventory) {
-		this(syncId, playerInventory, ScreenHandlerContext.EMPTY);
+	public DisenchantingScreenHandler(int syncId, Inventory playerInventory) {
+		this(syncId, playerInventory, ContainerLevelAccess.NULL);
 	}
 
-	public DisenchantingScreenHandler(int syncId, PlayerInventory playerInventory, ScreenHandlerContext context) {
+	public DisenchantingScreenHandler(int syncId, Inventory playerInventory, ContainerLevelAccess context) {
 		super(ModScreenHandlers.DISENCHANTING, syncId);
 		this.context = context;
 		this.player = playerInventory.player;
-		this.input = new SimpleInventory(2) {
+		this.input = new SimpleContainer(2) {
 			@Override
-			public void markDirty() {
-				super.markDirty();
-				DisenchantingScreenHandler.this.onContentChanged(this);
+			public void setChanged() {
+				super.setChanged();
+				DisenchantingScreenHandler.this.slotsChanged(this);
 			}
 		};
 
-		this.addSlot(new Slot(this.input, 0, 36, 22) {
+		this.addSlot(new Slot(this.input, 0, 36, 22, Slot.Section.INPUT) {
 			@Override
-			public boolean canInsert(ItemStack stack) {
-				return !stack.getOrDefault(DataComponentTypes.ENCHANTMENTS, ItemEnchantmentsComponent.DEFAULT).isEmpty();
+			public boolean mayPlace(ItemStack stack) {
+				return !stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY).isEmpty();
 			}
 		});
-		this.addSlot(new Slot(this.input, 1, 36, 48) {
+		this.addSlot(new Slot(this.input, 1, 36, 48, Slot.Section.SECOND_INPUT) {
 			@Override
-			public boolean canInsert(ItemStack stack) {
-				return stack.isOf(Items.BOOK);
+			public boolean mayPlace(ItemStack stack) {
+				return stack.is(Items.BOOK);
 			}
 		});
 		this.addSlot(new OutputSlot(this.output, 0, 122, 22));
@@ -91,11 +91,11 @@ public class DisenchantingScreenHandler extends PanelScreenHandler {
 
 		for (int row = 0; row < 3; row++) {
 			for (int col = 0; col < 9; col++) {
-				this.addSlot(new Slot(playerInventory, col + row * 9 + 9, 8 + col * 18, 84 + row * 18));
+				this.addSlot(new Slot(playerInventory, col + row * 9 + 9, 8 + col * 18, 84 + row * 18, Slot.Section.INVENTORY));
 			}
 		}
 		for (int col = 0; col < 9; col++) {
-			this.addSlot(new Slot(playerInventory, col, 8 + col * 18, 142));
+			this.addSlot(new Slot(playerInventory, col, 8 + col * 18, 142, Slot.Section.HOTBAR));
 		}
 		// Panel tambahan di samping GUI (backpack + equipment); ditaruh paling akhir agar nomor slot di atas tidak bergeser.
 		this.addPanelSlots(playerInventory, true);
@@ -112,15 +112,15 @@ public class DisenchantingScreenHandler extends PanelScreenHandler {
 		if (stack.isEmpty()) {
 			return 0;
 		}
-		ItemEnchantmentsComponent enchantments =
-				stack.getOrDefault(DataComponentTypes.ENCHANTMENTS, ItemEnchantmentsComponent.DEFAULT);
+		ItemEnchantments enchantments =
+				stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
 		int total = 0;
-		for (Object2IntMap.Entry<RegistryEntry<Enchantment>> entry : enchantments.getEnchantmentEntries()) {
-			RegistryEntry<Enchantment> enchantment = entry.getKey();
-			if (enchantment.isIn(EnchantmentTags.CURSE)) {
+		for (Object2IntMap.Entry<Holder<Enchantment>> entry : enchantments.entrySet()) {
+			Holder<Enchantment> enchantment = entry.getKey();
+			if (enchantment.is(EnchantmentTags.CURSE)) {
 				continue;
 			}
-			total += enchantment.value().getMinPower(entry.getIntValue());
+			total += enchantment.value().getMinCost(entry.getIntValue());
 		}
 		if (total <= 0) {
 			return 0;
@@ -129,19 +129,19 @@ public class DisenchantingScreenHandler extends PanelScreenHandler {
 	}
 
 	@Override
-	public void onContentChanged(Inventory inventory) {
-		super.onContentChanged(inventory);
+	public void slotsChanged(Container inventory) {
+		super.slotsChanged(inventory);
 		if (!this.suppress) {
 			refresh();
 		}
 	}
 
 	private boolean outputsEmpty() {
-		return this.output.getStack(0).isEmpty() && this.output.getStack(1).isEmpty();
+		return this.output.getItem(0).isEmpty() && this.output.getItem(1).isEmpty();
 	}
 
 	private void refresh() {
-		if (this.player.getWorld().isClient) {
+		if (this.player.level().isClientSide()) {
 			return;
 		}
 		if (this.committed) {
@@ -150,42 +150,42 @@ public class DisenchantingScreenHandler extends PanelScreenHandler {
 			}
 			this.committed = false;
 		}
-		this.output.setStack(0, ItemStack.EMPTY);
-		this.output.setStack(1, ItemStack.EMPTY);
+		this.output.setItem(0, ItemStack.EMPTY);
+		this.output.setItem(1, ItemStack.EMPTY);
 		this.previewBook = false;
 
-		ItemStack item = this.input.getStack(0);
+		ItemStack item = this.input.getItem(0);
 		if (item.isEmpty()) {
 			return;
 		}
-		ItemEnchantmentsComponent enchantments =
-				item.getOrDefault(DataComponentTypes.ENCHANTMENTS, ItemEnchantmentsComponent.DEFAULT);
+		ItemEnchantments enchantments =
+				item.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
 		if (enchantments.isEmpty()) {
 			return;
 		}
 
 		ItemStack clean = item.copyWithCount(1);
-		clean.set(DataComponentTypes.ENCHANTMENTS, ItemEnchantmentsComponent.DEFAULT);
-		this.output.setStack(0, clean);
+		clean.set(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
+		this.output.setItem(0, clean);
 
-		ItemStack book = this.input.getStack(1);
-		if (!book.isEmpty() && book.isOf(Items.BOOK)) {
+		ItemStack book = this.input.getItem(1);
+		if (!book.isEmpty() && book.is(Items.BOOK)) {
 			// Satu book menampung semua enchantment sekaligus. Bila campuran vanilla + mod, hasilnya Fused Enchanted Book
 			// (item khusus) supaya Upgrade Table memasang semuanya dan enchantment vanilla tidak hilang.
-			this.output.setStack(1, ModEnchantments.createDisenchantBook(enchantments));
+			this.output.setItem(1, ModEnchantments.createDisenchantBook(enchantments));
 			this.previewBook = true;
 		}
 	}
 
 	/** Suara grindstone vanilla saat output diambil. Satu suara per tick agar shift-click (2 output sekaligus) tidak dobel. */
 	private void playGrindstoneSound() {
-		long now = this.player.getWorld().getTime();
+		long now = this.player.level().getGameTime();
 		if (now == this.lastSoundTime) {
 			return;
 		}
 		this.lastSoundTime = now;
-		this.context.run((world, pos) -> world.playSound(null, pos, SoundEvents.BLOCK_GRINDSTONE_USE,
-				SoundCategory.BLOCKS, 1.0F, world.random.nextFloat() * 0.1F + 0.9F));
+		this.context.execute((world, pos) -> world.playSound(null, pos, SoundEvents.GRINDSTONE_USE,
+				SoundSource.BLOCKS, 1.0F, world.getRandom().nextFloat() * 0.1F + 0.9F));
 	}
 
 	/** Menambah level XP pemain langsung (disinkronkan ke client oleh vanilla), disertai suara dan pesan action bar. */
@@ -193,31 +193,31 @@ public class DisenchantingScreenHandler extends PanelScreenHandler {
 		if (levels <= 0 || this.player.isCreative()) {
 			return;
 		}
-		this.player.addExperienceLevels(levels);
-		this.player.getWorld().playSound(null, this.player.getX(), this.player.getY(), this.player.getZ(),
-				SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.5F, 1.0F);
-		this.player.sendMessage(Text.translatable("message.workshop_utilities.xp_gained", levels), true);
+		this.player.giveExperienceLevels(levels);
+		this.player.level().playSound(null, this.player.getX(), this.player.getY(), this.player.getZ(),
+				SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.5F, 1.0F);
+		this.player.sendOverlayMessage(Component.translatable("message.workshop_utilities.xp_gained", levels));
 	}
 
 	private void onOutputTaken() {
-		if (this.player.getWorld().isClient) {
+		if (this.player.level().isClientSide()) {
 			return;
 		}
 		playGrindstoneSound();
 		if (!this.committed) {
 			this.suppress = true;
-			ItemStack item = this.input.getStack(0);
+			ItemStack item = this.input.getItem(0);
 			// Level dihitung dari item sebelum dikurangi, lalu diberikan sekali per proses dis-enchant.
 			giveLevels(calculateLevels(item));
-			item.decrement(1);
+			item.shrink(1);
 			if (item.isEmpty()) {
-				this.input.setStack(0, ItemStack.EMPTY);
+				this.input.setItem(0, ItemStack.EMPTY);
 			}
 			if (this.previewBook) {
-				ItemStack book = this.input.getStack(1);
-				book.decrement(1);
+				ItemStack book = this.input.getItem(1);
+				book.shrink(1);
 				if (book.isEmpty()) {
-					this.input.setStack(1, ItemStack.EMPTY);
+					this.input.setItem(1, ItemStack.EMPTY);
 				}
 			}
 			this.suppress = false;
@@ -232,41 +232,41 @@ public class DisenchantingScreenHandler extends PanelScreenHandler {
 	}
 
 	@Override
-	public ItemStack quickMove(PlayerEntity player, int slotIndex) {
+	public ItemStack quickMoveStack(Player player, int slotIndex) {
 		// Slot equipment (armor, tangan kiri, Elytra): shift-click mengembalikan ke inventory seperti vanilla.
 		ItemStack equipMoved = this.quickMoveEquipment(player, slotIndex, INV_START, HOTBAR_END);
 		if (equipMoved != null) {
 			return equipMoved;
 		}
 		Slot slot = this.slots.get(slotIndex);
-		if (!slot.hasStack()) {
+		if (!slot.hasItem()) {
 			return ItemStack.EMPTY;
 		}
 
 		if (slotIndex == OUT_ITEM || slotIndex == OUT_BOOK) {
 			List<Integer> targets = new ArrayList<>();
 			for (int i = OUT_ITEM; i <= OUT_BOOK; i++) {
-				if (this.slots.get(i).hasStack()) {
+				if (this.slots.get(i).hasItem()) {
 					targets.add(i);
 				}
 			}
 			ItemStack moved = ItemStack.EMPTY;
 			for (int i : targets) {
 				Slot s = this.slots.get(i);
-				ItemStack st = s.getStack();
+				ItemStack st = s.getItem();
 				if (st.isEmpty()) {
 					continue;
 				}
 				ItemStack before = st.copy();
-				if (!this.insertItem(st, INV_START, HOTBAR_END, true)) {
+				if (!this.moveItemStackTo(st, INV_START, HOTBAR_END, true)) {
 					continue;
 				}
 				if (st.isEmpty()) {
-					s.setStack(ItemStack.EMPTY);
+					s.set(ItemStack.EMPTY);
 				} else {
-					s.markDirty();
+					s.setChanged();
 				}
-				s.onTakeItem(player, before);
+				s.onTake(player, before);
 				if (moved.isEmpty()) {
 					moved = before;
 				}
@@ -274,78 +274,78 @@ public class DisenchantingScreenHandler extends PanelScreenHandler {
 			return moved;
 		}
 
-		ItemStack stack = slot.getStack();
+		ItemStack stack = slot.getItem();
 		ItemStack original = stack.copy();
 		if (slotIndex < 2) {
-			if (!this.insertItem(stack, INV_START, HOTBAR_END, true)) {
+			if (!this.moveItemStackTo(stack, INV_START, HOTBAR_END, true)) {
 				return ItemStack.EMPTY;
 			}
 		} else {
 			boolean moved = false;
-			if (this.slots.get(0).canInsert(stack)) {
-				moved = this.insertItem(stack, 0, 1, false);
+			if (this.slots.get(0).mayPlace(stack)) {
+				moved = this.moveItemStackTo(stack, 0, 1, false);
 			}
-			if (!moved && this.slots.get(1).canInsert(stack)) {
-				moved = this.insertItem(stack, 1, 2, false);
+			if (!moved && this.slots.get(1).mayPlace(stack)) {
+				moved = this.moveItemStackTo(stack, 1, 2, false);
 			}
 			if (!moved) {
 				if (slotIndex < INV_END) {
-					if (!this.insertItem(stack, INV_END, HOTBAR_END, false)) {
+					if (!this.moveItemStackTo(stack, INV_END, HOTBAR_END, false)) {
 						return ItemStack.EMPTY;
 					}
-				} else if (!this.insertItem(stack, INV_START, INV_END, false)) {
+				} else if (!this.moveItemStackTo(stack, INV_START, INV_END, false)) {
 					return ItemStack.EMPTY;
 				}
 			}
 		}
 
 		if (stack.isEmpty()) {
-			slot.setStack(ItemStack.EMPTY);
+			slot.set(ItemStack.EMPTY);
 		} else {
-			slot.markDirty();
+			slot.setChanged();
 		}
 		if (stack.getCount() == original.getCount()) {
 			return ItemStack.EMPTY;
 		}
-		slot.onTakeItem(player, stack);
+		slot.onTake(player, stack);
 		return original;
 	}
 
 	@Override
-	public boolean canInsertIntoSlot(ItemStack stack, Slot slot) {
+	public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) {
 		return !(slot instanceof OutputSlot);
 	}
 
 	@Override
-	public boolean canUse(PlayerEntity player) {
-		return canUse(this.context, player, ModBlocks.DISENCHANTING_TABLE);
+	public boolean stillValid(Player player) {
+		return stillValid(this.context, player, ModBlocks.DISENCHANTING_TABLE);
 	}
 
 	@Override
-	public void onClosed(PlayerEntity player) {
-		super.onClosed(player);
-		if (!player.getWorld().isClient) {
-			this.dropInventory(player, this.input);
+	public void removed(Player player) {
+		super.removed(player);
+		if (!player.level().isClientSide()) {
+			this.clearContainer(player, this.input);
 			if (this.committed) {
-				this.dropInventory(player, this.output);
+				this.clearContainer(player, this.output);
 			}
 		}
 	}
 
 	private class OutputSlot extends Slot {
-		OutputSlot(Inventory inventory, int index, int x, int y) {
-			super(inventory, index, x, y);
+		OutputSlot(Container inventory, int index, int x, int y) {
+			super(inventory, index, x, y, Slot.Section.RESULT);
 		}
 
 		@Override
-		public boolean canInsert(ItemStack stack) {
+		public boolean mayPlace(ItemStack stack) {
 			return false;
 		}
 
 		@Override
-		public void onTakeItem(PlayerEntity player, ItemStack stack) {
+		public void onTake(Player player, ItemStack stack) {
 			DisenchantingScreenHandler.this.onOutputTaken();
-			super.onTakeItem(player, stack);
+			super.onTake(player, stack);
 		}
 	}
 }

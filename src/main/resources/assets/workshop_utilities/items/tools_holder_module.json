@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "workshop_utilities:item/tools_holder_module"
+  }
+}

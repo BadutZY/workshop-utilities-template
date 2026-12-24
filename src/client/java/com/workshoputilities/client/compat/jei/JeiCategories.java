@@ -11,11 +11,11 @@ import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.item.ItemConvertible;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.level.ItemLike;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.network.chat.Component;
 
 import java.util.List;
 
@@ -36,7 +36,7 @@ final class JeiCategories {
 	}
 
 	/** Latar slot vanilla 18x18; (x, y) adalah posisi item 16x16 di dalam slot. */
-	static void drawSlot(DrawContext context, int x, int y) {
+	static void drawSlot(GuiGraphicsExtractor context, int x, int y) {
 		int left = x - 1;
 		int top = y - 1;
 		context.fill(left, top, left + 18, top + 18, SLOT_LIGHT);
@@ -45,7 +45,7 @@ final class JeiCategories {
 	}
 
 	/** Panah kanan 18x8 dengan ujung segitiga. */
-	static void drawArrow(DrawContext context, int x, int y) {
+	static void drawArrow(GuiGraphicsExtractor context, int x, int y) {
 		context.fill(x, y + 3, x + 14, y + 5, ARROW);
 		for (int i = 0; i < 4; i++) {
 			context.fill(x + 14 + i, y + i, x + 15 + i, y + 8 - i, ARROW);
@@ -60,13 +60,13 @@ final class JeiCategories {
 	/** Dasar semua kategori: tipe, judul, ikon, dan ukuran. */
 	abstract static class Base<T> implements IRecipeCategory<T> {
 		private final RecipeType<T> type;
-		private final Text title;
+		private final Component title;
 		private final IDrawable icon;
 		private final int height;
 
-		Base(RecipeType<T> type, String titleKey, IGuiHelper gui, ItemConvertible icon, int height) {
+		Base(RecipeType<T> type, String titleKey, IGuiHelper gui, ItemLike icon, int height) {
 			this.type = type;
-			this.title = Text.translatable(titleKey);
+			this.title = Component.translatable(titleKey);
 			this.icon = gui.createDrawableIngredient(VanillaTypes.ITEM_STACK, new ItemStack(icon));
 			this.height = height;
 		}
@@ -75,7 +75,7 @@ final class JeiCategories {
 			return this.type;
 		}
 
-		public Text getTitle() {
+		public Component getTitle() {
 			return this.title;
 		}
 
@@ -96,7 +96,7 @@ final class JeiCategories {
 
 	/** Uncrafting Table: item di kiri, grid 3x3 bahan di kanan. */
 	static final class Uncrafting extends Base<ArcaneCompat.UncraftEntry> {
-		Uncrafting(IGuiHelper gui, ItemConvertible icon) {
+		Uncrafting(IGuiHelper gui, ItemLike icon) {
 			super(ArcaneJeiPlugin.UNCRAFTING, "category.workshop_utilities.uncrafting", gui, icon, 62);
 		}
 
@@ -112,7 +112,7 @@ final class JeiCategories {
 			}
 		}
 
-		public void draw(ArcaneCompat.UncraftEntry entry, IRecipeSlotsView slots, DrawContext context, double mouseX, double mouseY) {
+		public void draw(ArcaneCompat.UncraftEntry entry, IRecipeSlotsView slots, GuiGraphicsExtractor context, double mouseX, double mouseY) {
 			drawSlot(context, 12, 22);
 			drawArrow(context, 43, 26);
 			for (int row = 0; row < 3; row++) {
@@ -127,7 +127,7 @@ final class JeiCategories {
 
 	/** Dis-Enchanting Table: item ter-enchant (+ Book) menjadi item polos (+ enchanted book). */
 	static final class Disenchanting extends Base<ArcaneCompat.DisenchantEntry> {
-		Disenchanting(IGuiHelper gui, ItemConvertible icon) {
+		Disenchanting(IGuiHelper gui, ItemLike icon) {
 			super(ArcaneJeiPlugin.DISENCHANTING, "category.workshop_utilities.disenchanting", gui, icon, 62);
 		}
 
@@ -138,7 +138,7 @@ final class JeiCategories {
 			slot(builder, RecipeIngredientRole.OUTPUT, 104, 36).addItemStack(entry.book());
 		}
 
-		public void draw(ArcaneCompat.DisenchantEntry entry, IRecipeSlotsView slots, DrawContext context, double mouseX, double mouseY) {
+		public void draw(ArcaneCompat.DisenchantEntry entry, IRecipeSlotsView slots, GuiGraphicsExtractor context, double mouseX, double mouseY) {
 			drawSlot(context, 20, 8);
 			drawSlot(context, 20, 36);
 			drawArrow(context, 61, 26);
@@ -151,7 +151,7 @@ final class JeiCategories {
 
 	/** Upgrade Table (mode Enchant dan Backpack): item + bahan + Upgrade Tool menjadi hasil. */
 	static final class Upgrade extends Base<ArcaneCompat.UpgradeEntry> {
-		Upgrade(RecipeType<ArcaneCompat.UpgradeEntry> type, String titleKey, IGuiHelper gui, ItemConvertible icon) {
+		Upgrade(RecipeType<ArcaneCompat.UpgradeEntry> type, String titleKey, IGuiHelper gui, ItemLike icon) {
 			super(type, titleKey, gui, icon, 62);
 		}
 
@@ -162,7 +162,7 @@ final class JeiCategories {
 			slot(builder, RecipeIngredientRole.OUTPUT, 110, 22).addItemStacks(entry.results());
 		}
 
-		public void draw(ArcaneCompat.UpgradeEntry entry, IRecipeSlotsView slots, DrawContext context, double mouseX, double mouseY) {
+		public void draw(ArcaneCompat.UpgradeEntry entry, IRecipeSlotsView slots, GuiGraphicsExtractor context, double mouseX, double mouseY) {
 			drawSlot(context, 14, 9);
 			drawSlot(context, 36, 9);
 			drawSlot(context, 25, 35);
@@ -175,7 +175,7 @@ final class JeiCategories {
 
 	/** Upgrade Enchanting Table: Upgrade Book + Upgrade Enchanted menjadi enchanted book pilihan. */
 	static final class UpgradeBook extends Base<ArcaneCompat.UpgradeBookEntry> {
-		UpgradeBook(IGuiHelper gui, ItemConvertible icon) {
+		UpgradeBook(IGuiHelper gui, ItemLike icon) {
 			super(ArcaneJeiPlugin.UPGRADE_BOOK, "category.workshop_utilities.upgrade_book", gui, icon, 62);
 		}
 
@@ -185,7 +185,7 @@ final class JeiCategories {
 			slot(builder, RecipeIngredientRole.OUTPUT, 94, 22).addItemStack(entry.result());
 		}
 
-		public void draw(ArcaneCompat.UpgradeBookEntry entry, IRecipeSlotsView slots, DrawContext context, double mouseX, double mouseY) {
+		public void draw(ArcaneCompat.UpgradeBookEntry entry, IRecipeSlotsView slots, GuiGraphicsExtractor context, double mouseX, double mouseY) {
 			drawSlot(context, 30, 9);
 			drawSlot(context, 30, 35);
 			drawArrow(context, 61, 26);

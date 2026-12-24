@@ -1,6 +1,7 @@
 package com.workshoputilities.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
+import com.workshoputilities.ModMath;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.workshoputilities.WorkshopUtilitiesMod;
 import com.workshoputilities.backpack.BackpackSlotHolder;
 import com.workshoputilities.backpack.BackpackTier;
@@ -10,21 +11,24 @@ import com.workshoputilities.client.mixin.SlotAccessor;
 import com.workshoputilities.item.BackpackItem;
 import com.workshoputilities.screen.PanelHost;
 import com.workshoputilities.screen.PanelSupport;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.client.gui.screen.recipebook.RecipeBookProvider;
-import net.minecraft.client.gui.screen.recipebook.RecipeBookWidget;
-import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
-import net.minecraft.client.gui.tooltip.Tooltip;
-import net.minecraft.client.gui.widget.PressableWidget;
-import net.minecraft.item.ItemStack;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.input.InputWithModifiers;
+import net.minecraft.client.gui.screens.inventory.CraftingScreen;
+import net.minecraft.client.gui.screens.inventory.AbstractFurnaceScreen;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -94,20 +98,21 @@ public final class PanelController {
 	private static final int TOOLS_H = TOOLS_HEADER_H + TOOLS_ROWS * 18 + TOOLS_PAD;
 
 	private static final Identifier BACKPACK_ICON =
-			Identifier.of(WorkshopUtilitiesMod.MOD_ID, "textures/gui/backpack_slot_icon.png");
+			Identifier.fromNamespaceAndPath(WorkshopUtilitiesMod.MOD_ID, "textures/gui/backpack_slot_icon.png");
 	private static final Identifier ELYTRA_ICON =
-			Identifier.of(WorkshopUtilitiesMod.MOD_ID, "textures/gui/elytra_slot_icon.png");
+			Identifier.fromNamespaceAndPath(WorkshopUtilitiesMod.MOD_ID, "textures/gui/elytra_slot_icon.png");
+	// Sejak 1.21.4 ikon slot kosong vanilla ada di gui/sprites/container/slot (sebelumnya textures/item/empty_armor_slot_*).
 	private static final Identifier[] ARMOR_ICONS = {
-			Identifier.of("minecraft", "textures/item/empty_armor_slot_helmet.png"),
-			Identifier.of("minecraft", "textures/item/empty_armor_slot_chestplate.png"),
-			Identifier.of("minecraft", "textures/item/empty_armor_slot_leggings.png"),
-			Identifier.of("minecraft", "textures/item/empty_armor_slot_boots.png")};
-	private static final Identifier SHIELD_ICON = Identifier.of("minecraft", "textures/item/empty_armor_slot_shield.png");
+			Identifier.fromNamespaceAndPath("minecraft", "textures/gui/sprites/container/slot/helmet.png"),
+			Identifier.fromNamespaceAndPath("minecraft", "textures/gui/sprites/container/slot/chestplate.png"),
+			Identifier.fromNamespaceAndPath("minecraft", "textures/gui/sprites/container/slot/leggings.png"),
+			Identifier.fromNamespaceAndPath("minecraft", "textures/gui/sprites/container/slot/boots.png")};
+	private static final Identifier SHIELD_ICON = Identifier.fromNamespaceAndPath("minecraft", "textures/gui/sprites/container/slot/shield.png");
 
 	/** Status panel backpack, diingat antar pembukaan GUI (dipakai bersama oleh semua GUI). */
 	private static boolean backpackOpen = false;
 
-	private final HandledScreen<?> screen;
+	private final AbstractContainerScreen<?> screen;
 	private final HandledScreenAccessor access;
 	private final PanelSupport support;
 	private final boolean shiftAllowed;
@@ -138,11 +143,11 @@ public final class PanelController {
 	private int toolsOffsetX;
 	private int toolsTopRel;
 	private int panelTopRel;
-	private List<OrderedText> emptyLines = List.of();
+	private List<FormattedCharSequence> emptyLines = List.of();
 	/** Tanda posisi / ukuran terakhir, dipakai mode vanilla untuk mendeteksi GUI yang bergeser (mis. recipe book dibuka). */
 	private long lastSignature = Long.MIN_VALUE;
 
-	public PanelController(HandledScreen<?> screen, PanelSupport support, boolean shiftAllowed) {
+	public PanelController(AbstractContainerScreen<?> screen, PanelSupport support, boolean shiftAllowed) {
 		this.screen = screen;
 		this.access = (HandledScreenAccessor) (Object) screen;
 		this.support = support;
@@ -150,7 +155,7 @@ public final class PanelController {
 	}
 
 	/** Support panel milik handler vanilla (null bila handler tidak diberi panel). */
-	public static PanelSupport supportOf(ScreenHandler handler) {
+	public static PanelSupport supportOf(AbstractContainerMenu handler) {
 		return handler instanceof PanelHost host ? host.workshop_utilities$getPanel() : null;
 	}
 
@@ -181,8 +186,8 @@ public final class PanelController {
 		return this.access.workshop_utilities$getBackgroundWidth();
 	}
 
-	private MinecraftClient client() {
-		return MinecraftClient.getInstance();
+	private Minecraft client() {
+		return Minecraft.getInstance();
 	}
 
 	// ------------------------------------------------------------------ layout
@@ -193,19 +198,20 @@ public final class PanelController {
 		computeLayout();
 		placeSlots();
 
-		PanelSupport.LOGGER.info("[panel] screen {} count={} open={} shown={} tools={} cols={} rows={} panelW={} gx={} gy={} offX={} toolsOffX={} slots={}",
+		PanelSupport.LOGGER.debug("[panel] screen {} count={} open={} shown={} tools={} cols={} rows={} panelW={} gx={} gy={} offX={} toolsOffX={} slots={}",
 				this.screen.getClass().getSimpleName(), this.layoutCount, backpackOpen, this.backpackShown, this.toolsShown, this.columns,
-				this.visibleRows, this.panelW, gx(), gy(), this.panelOffsetX, this.toolsOffsetX, this.screen.getScreenHandler().slots.size());
+				this.visibleRows, this.panelW, gx(), gy(), this.panelOffsetX, this.toolsOffsetX, this.screen.getMenu().slots.size());
 		this.tab = new ToggleTab();
 		updateTab();
 		((ScreenInvoker) (Object) this.screen).workshop_utilities$addDrawableChild(this.tab);
+		bringTabToFront();
 		this.lastSignature = signature();
 	}
 
 	/** Jumlah slot backpack yang dipakai untuk layout: dari handler, atau (sebelum sinkron) dari backpack di slot Backpack. */
 	private int effectiveCount() {
 		int count = this.support.slotCount();
-		MinecraftClient client = client();
+		Minecraft client = client();
 		if (count == 0 && client != null && client.player != null
 				&& BackpackSlotHolder.of(client.player).workshop_utilities$getBackpackSlot().getItem() instanceof BackpackItem item) {
 			count = item.getTier().slots();
@@ -229,9 +235,10 @@ public final class PanelController {
 	 * tertutup, atau layar sempit (recipe book menimpa GUI sehingga tidak ada yang bergeser).
 	 */
 	private int recipeBookWidth() {
-		if (this.screen instanceof RecipeBookProvider provider) {
-			RecipeBookWidget book = provider.getRecipeBookWidget();
-			if (book != null && book.isOpen() && gx() > (this.screen.width - bgW()) / 2) {
+		// Recipe book hanya ada di keempat GUI ini; GUI vanilla tidak pernah digeser oleh panel (shiftAllowed = false), jadi GUI yang
+		// bergeser ke kanan dari posisi tengah berarti recipe book sedang terbuka.
+		if (this.screen instanceof CraftingScreen || this.screen instanceof AbstractFurnaceScreen<?>) {
+			if (!this.shiftAllowed && gx() > (this.screen.width - bgW()) / 2) {
 				int bookLeft = (this.screen.width - 147) / 2 - 86;
 				return Math.max(0, gx() - bookLeft);
 			}
@@ -252,7 +259,7 @@ public final class PanelController {
 	}
 
 	private void computeLayout() {
-		MinecraftClient client = client();
+		Minecraft client = client();
 		int bgW = bgW();
 		this.leftBlock = recipeBookWidth();
 		this.layoutCount = effectiveCount();
@@ -275,18 +282,18 @@ public final class PanelController {
 			}
 			int fit = (availW - SIDE_PAD * 2 - GUTTER) / 18;
 			int minColumns = this.shiftAllowed ? Math.min(MIN_COLUMNS, tier.columns()) : 1;
-			this.columns = MathHelper.clamp(fit, minColumns, tier.columns());
+			this.columns = ModMath.clamp(fit, minColumns, tier.columns());
 			this.totalRows = (this.layoutCount + this.columns - 1) / this.columns;
 			int availH = this.screen.height - EDGE * 2 - HEADER_H - FOOTER_H;
-			this.visibleRows = MathHelper.clamp(availH / 18, Math.min(MIN_ROWS, this.totalRows), this.totalRows);
+			this.visibleRows = ModMath.clamp(availH / 18, Math.min(MIN_ROWS, this.totalRows), this.totalRows);
 			this.scrollable = this.visibleRows < this.totalRows;
-			this.scrollRow = MathHelper.clamp(this.scrollRow, 0, maxScroll());
+			this.scrollRow = ModMath.clamp(this.scrollRow, 0, maxScroll());
 			this.panelW = SIDE_PAD * 2 + this.columns * 18 + (this.scrollable ? GUTTER : 0);
 			this.panelH = HEADER_H + this.visibleRows * 18 + FOOTER_H;
 		} else if (this.emptyShown) {
 			this.scrollable = false;
-			this.emptyLines = client.textRenderer.wrapLines(
-					Text.translatable("gui.workshop_utilities.panel.backpack.none"), EMPTY_W - SIDE_PAD * 2);
+			this.emptyLines = client.font.split(
+					Component.translatable("gui.workshop_utilities.panel.backpack.none"), EMPTY_W - SIDE_PAD * 2);
 			this.panelW = EMPTY_W;
 			this.panelH = HEADER_H + this.emptyLines.size() * 10 + FOOTER_H;
 		} else {
@@ -304,10 +311,10 @@ public final class PanelController {
 		}
 
 		this.panelOffsetX = -(this.panelW + this.leftBlock);
-		int top = MathHelper.clamp(gy(), EDGE, Math.max(EDGE, this.screen.height - EDGE - this.panelH));
+		int top = ModMath.clamp(gy(), EDGE, Math.max(EDGE, this.screen.height - EDGE - this.panelH));
 		this.panelTopRel = top - gy();
 		this.toolsOffsetX = this.panelOffsetX - TOOLS_W + 1;
-		int toolsTop = MathHelper.clamp(gy() + this.panelTopRel, EDGE, Math.max(EDGE, this.screen.height - EDGE - TOOLS_H));
+		int toolsTop = ModMath.clamp(gy() + this.panelTopRel, EDGE, Math.max(EDGE, this.screen.height - EDGE - TOOLS_H));
 		this.toolsTopRel = toolsTop - gy();
 	}
 
@@ -334,7 +341,7 @@ public final class PanelController {
 		}
 		this.tab.setX(tabX());
 		this.tab.setY(tabY());
-		this.tab.setTooltip(Tooltip.of(Text.translatable(backpackOpen
+		this.tab.setTooltip(Tooltip.create(Component.translatable(backpackOpen
 				? "gui.workshop_utilities.panel.backpack.close" : "gui.workshop_utilities.panel.backpack.open")));
 	}
 
@@ -377,12 +384,33 @@ public final class PanelController {
 				place(slot, OFFSCREEN, OFFSCREEN);
 			}
 		}
+		// 26.4: SlotWidget dibangun dari posisi slot; bangun ulang setelah slot digeser supaya hover/klik mengikuti posisi baru.
+		this.access.workshop_utilities$updateSlotWidgets();
+	}
+
+	/**
+	 * Pastikan tombol ada di urutan terdepan daftar widget screen. updateSlotWidgets (26.4) membangun ulang SlotWidget, dan widget
+	 * yang berada di depan tombol bisa menerima klik lebih dulu sehingga tombol tidak bisa ditekan setelah panel dibuka.
+	 */
+	@SuppressWarnings("unchecked")
+	private void bringTabToFront() {
+		if (this.tab == null) {
+			return;
+		}
+		try {
+			List<GuiEventListener> children = (List<GuiEventListener>) (List<?>) this.screen.children();
+			children.remove(this.tab);
+			children.add(0, this.tab);
+		} catch (UnsupportedOperationException ignored) {
+			// daftar children tidak bisa diubah: andalkan penanganan klik langsung di mouseClicked
+		}
 	}
 
 	private void relayout() {
 		computeLayout();
 		placeSlots();
 		updateTab();
+		bringTabToFront();
 		this.lastSignature = signature();
 	}
 
@@ -448,7 +476,7 @@ public final class PanelController {
 	// ------------------------------------------------------------------ scroll
 
 	private void setScroll(int row) {
-		int clamped = MathHelper.clamp(row, 0, maxScroll());
+		int clamped = ModMath.clamp(row, 0, maxScroll());
 		if (clamped != this.scrollRow) {
 			this.scrollRow = clamped;
 			placeSlots();
@@ -492,7 +520,7 @@ public final class PanelController {
 			return;
 		}
 		double ratio = (mouseY - trackY() - thumbHeight() / 2.0) / travel;
-		setScroll((int) Math.round(MathHelper.clamp(ratio, 0.0, 1.0) * maxScroll()));
+		setScroll((int) Math.round(ModMath.clamp(ratio, 0.0, 1.0) * maxScroll()));
 	}
 
 	/** Roda mouse di atas panel backpack. True bila dipakai (tidak diteruskan ke screen). */
@@ -506,7 +534,15 @@ public final class PanelController {
 
 	/** Klik pada scrollbar. True bila dipakai. */
 	public boolean mouseClicked(double mouseX, double mouseY, int button) {
-		if (this.alive && button == 0 && overTrack(mouseX, mouseY)) {
+		// Tombol buka / tutup ditangani langsung di sini (paling awal), supaya klik tidak "dimakan" widget lain (mis. SlotWidget 26.4)
+		// yang ada di bawah tombol saat panel terbuka.
+		if (this.alive && this.tab != null && button == InputConstants.MOUSE_BUTTON_LEFT
+				&& mouseX >= this.tab.getX() && mouseX < this.tab.getX() + TAB_SIZE
+				&& mouseY >= this.tab.getY() && mouseY < this.tab.getY() + TAB_SIZE) {
+			togglePanel();
+			return true;
+		}
+		if (this.alive && button == InputConstants.MOUSE_BUTTON_LEFT && overTrack(mouseX, mouseY)) {
 			this.draggingScrollbar = true;
 			dragTo(mouseY);
 			return true;
@@ -523,7 +559,7 @@ public final class PanelController {
 	}
 
 	public boolean mouseReleased(int button) {
-		if (this.alive && button == 0 && this.draggingScrollbar) {
+		if (this.alive && button == InputConstants.MOUSE_BUTTON_LEFT && this.draggingScrollbar) {
 			this.draggingScrollbar = false;
 			return true;
 		}
@@ -536,7 +572,7 @@ public final class PanelController {
 	 * Gambar semua panel. Panggil di AWAL drawBackground screen, sebelum texture GUI utama: texture utama lalu menutupi
 	 * {@value #OVERLAP} piksel sambungan sehingga panel tampak menempel rapi ke GUI.
 	 */
-	public void draw(DrawContext context) {
+	public void draw(GuiGraphicsExtractor context) {
 		if (!this.alive) {
 			return;
 		}
@@ -556,7 +592,7 @@ public final class PanelController {
 		}
 	}
 
-	private void drawEquipmentPanel(DrawContext context) {
+	private void drawEquipmentPanel(GuiGraphicsExtractor context) {
 		int bgW = bgW();
 		int px = gx() + bgW - OVERLAP;
 		int py = gy() + EQ_TOP;
@@ -565,8 +601,8 @@ public final class PanelController {
 		int sx = gx() + bgW + EQ_SLOT_DX;
 		for (int i = 0; i < 4; i++) {
 			drawSlotFrame(context, sx, gy() + EQ_ARMOR_Y + i * 18);
-			if (!this.support.slot(this.support.equipmentSlotIndex(i)).hasStack()) {
-				context.drawTexture(ARMOR_ICONS[i], sx, gy() + EQ_ARMOR_Y + i * 18, 0.0F, 0.0F, 16, 16, 16, 16);
+			if (!this.support.slot(this.support.equipmentSlotIndex(i)).hasItem()) {
+				context.blit(GuiPipeline.TEXTURED, ARMOR_ICONS[i], sx, gy() + EQ_ARMOR_Y + i * 18, 0.0F, 0.0F, 16, 16, 16, 16);
 			}
 		}
 		// Garis pemisah antara armor dan slot tambahan (tangan kiri, Elytra).
@@ -575,17 +611,17 @@ public final class PanelController {
 		context.fill(dx, gy() + EQ_DIVIDER_Y + 1, dx + 18, gy() + EQ_DIVIDER_Y + 2, WHITE);
 
 		drawSlotFrame(context, sx, gy() + EQ_OFFHAND_Y);
-		if (!this.support.slot(this.support.equipmentSlotIndex(PanelSupport.EQUIP_OFFHAND)).hasStack()) {
-			context.drawTexture(SHIELD_ICON, sx, gy() + EQ_OFFHAND_Y, 0.0F, 0.0F, 16, 16, 16, 16);
+		if (!this.support.slot(this.support.equipmentSlotIndex(PanelSupport.EQUIP_OFFHAND)).hasItem()) {
+			context.blit(GuiPipeline.TEXTURED, SHIELD_ICON, sx, gy() + EQ_OFFHAND_Y, 0.0F, 0.0F, 16, 16, 16, 16);
 		}
 		drawSlotFrame(context, sx, gy() + EQ_ELYTRA_Y);
-		if (!this.support.slot(this.support.equipmentSlotIndex(PanelSupport.EQUIP_ELYTRA)).hasStack()) {
-			context.drawTexture(ELYTRA_ICON, sx, gy() + EQ_ELYTRA_Y, 0.0F, 0.0F, 16, 16, 16, 16);
+		if (!this.support.slot(this.support.equipmentSlotIndex(PanelSupport.EQUIP_ELYTRA)).hasItem()) {
+			context.blit(GuiPipeline.TEXTURED, ELYTRA_ICON, sx, gy() + EQ_ELYTRA_Y, 0.0F, 0.0F, 16, 16, 16, 16);
 		}
 	}
 
-	private void drawBackpackPanel(DrawContext context) {
-		MinecraftClient client = client();
+	private void drawBackpackPanel(GuiGraphicsExtractor context) {
+		Minecraft client = client();
 		int slotsX = gx() + this.panelOffsetX + SIDE_PAD + 1;
 		int py = gy() + this.panelTopRel;
 		drawFrame(context, frameX(), py, this.panelW + OVERLAP, this.panelH);
@@ -593,13 +629,13 @@ public final class PanelController {
 		// Judul (nama backpack, bisa sudah diganti di anvil) dan jumlah slot terisi.
 		ItemStack worn = client.player != null
 				? BackpackSlotHolder.of(client.player).workshop_utilities$getBackpackSlot() : ItemStack.EMPTY;
-		Text name = worn.isEmpty() ? Text.translatable("gui.workshop_utilities.panel.backpack") : worn.getName();
+		Component name = worn.isEmpty() ? Component.translatable("gui.workshop_utilities.panel.backpack") : worn.getHoverName();
 		String used = this.support.usedSlots() + "/" + this.layoutCount;
 		int gridRight = slotsX - 1 + this.columns * 18;
-		int usedW = client.textRenderer.getWidth(used);
-		String title = client.textRenderer.trimToWidth(name.getString(), Math.max(20, this.columns * 18 - usedW - 6));
-		context.drawText(client.textRenderer, title, slotsX, py + 6, TEXT, false);
-		context.drawText(client.textRenderer, used, gridRight - usedW - 1, py + 6, TEXT, false);
+		int usedW = client.font.width(used);
+		String title = client.font.plainSubstrByWidth(name.getString(), Math.max(20, this.columns * 18 - usedW - 6));
+		context.text(client.font, title, slotsX, py + 6, TEXT, false);
+		context.text(client.font, used, gridRight - usedW - 1, py + 6, TEXT, false);
 
 		for (int row = 0; row < this.visibleRows; row++) {
 			for (int col = 0; col < this.columns; col++) {
@@ -615,14 +651,14 @@ public final class PanelController {
 	}
 
 	/** Panel Tools Holder di kiri panel backpack: judul, rak 2 x 4 (7 slot), dan sel ke-8 berisi jumlah terisi ("3/7"). */
-	private void drawToolsPanel(DrawContext context) {
-		MinecraftClient client = client();
+	private void drawToolsPanel(GuiGraphicsExtractor context) {
+		Minecraft client = client();
 		int px = gx() + this.toolsOffsetX;
 		int py = gy() + this.toolsTopRel;
 		drawFrame(context, px, py, TOOLS_W, TOOLS_H);
-		String title = client.textRenderer.trimToWidth(
-				Text.translatable("gui.workshop_utilities.backpack.tools.title").getString(), TOOLS_W - 12);
-		context.drawText(client.textRenderer, title, px + TOOLS_PAD + 1, py + 5, TEXT, false);
+		String title = client.font.plainSubstrByWidth(
+				Component.translatable("gui.workshop_utilities.backpack.tools.title").getString(), TOOLS_W - 12);
+		context.text(client.font, title, px + TOOLS_PAD + 1, py + 5, TEXT, false);
 		for (int i = 0; i < PanelSupport.TOOL_SLOTS; i++) {
 			drawSlotFrame(context, px + TOOLS_PAD + 1 + (i % TOOLS_COLS) * 18, py + TOOLS_HEADER_H + 1 + (i / TOOLS_COLS) * 18);
 		}
@@ -634,27 +670,27 @@ public final class PanelController {
 		int used = this.support.toolsUsed();
 		String label = used + "/" + PanelSupport.TOOL_SLOTS;
 		float scale = 0.75F;
-		int labelWidth = Math.round(client.textRenderer.getWidth(label) * scale);
-		context.getMatrices().push();
-		context.getMatrices().translate(cx + 1 + (16 - labelWidth) / 2.0F, cy + 1 + (16 - 8 * scale) / 2.0F + 0.5F, 0.0F);
-		context.getMatrices().scale(scale, scale, 1.0F);
-		context.drawText(client.textRenderer, label, 0, 0, used > 0 ? 0xFFE0E0E0 : 0xFF8B8B8B, false);
-		context.getMatrices().pop();
+		int labelWidth = Math.round(client.font.width(label) * scale);
+		context.pose().pushMatrix();
+		context.pose().translate(cx + 1 + (16 - labelWidth) / 2.0F, cy + 1 + (16 - 8 * scale) / 2.0F + 0.5F);
+		context.pose().scale(scale, scale);
+		context.text(client.font, label, 0, 0, used > 0 ? 0xFFE0E0E0 : 0xFF8B8B8B, false);
+		context.pose().popMatrix();
 	}
 
-	private void drawEmptyPanel(DrawContext context) {
-		MinecraftClient client = client();
+	private void drawEmptyPanel(GuiGraphicsExtractor context) {
+		Minecraft client = client();
 		int px = gx() + this.panelOffsetX;
 		int py = gy() + this.panelTopRel;
 		drawFrame(context, frameX(), py, this.panelW + OVERLAP, this.panelH);
-		context.drawText(client.textRenderer, Text.translatable("gui.workshop_utilities.panel.backpack"),
+		context.text(client.font, Component.translatable("gui.workshop_utilities.panel.backpack"),
 				px + SIDE_PAD + 1, py + 6, TEXT, false);
 		for (int i = 0; i < this.emptyLines.size(); i++) {
-			context.drawText(client.textRenderer, this.emptyLines.get(i), px + SIDE_PAD + 1, py + HEADER_H + 2 + i * 10, SHADOW, false);
+			context.text(client.font, this.emptyLines.get(i), px + SIDE_PAD + 1, py + HEADER_H + 2 + i * 10, SHADOW, false);
 		}
 	}
 
-	private void drawScrollbar(DrawContext context) {
+	private void drawScrollbar(GuiGraphicsExtractor context) {
 		int x = trackX();
 		int y = trackY();
 		int h = trackHeight();
@@ -676,7 +712,7 @@ public final class PanelController {
 	}
 
 	/** Bingkai panel bergaya container vanilla: garis hitam, sisi terang kiri-atas, sisi gelap kanan-bawah. */
-	private static void drawFrame(DrawContext context, int x, int y, int w, int h) {
+	private static void drawFrame(GuiGraphicsExtractor context, int x, int y, int w, int h) {
 		context.fill(x + 1, y, x + w - 1, y + 1, BLACK);
 		context.fill(x + 1, y + h - 1, x + w - 1, y + h, BLACK);
 		context.fill(x, y + 1, x + 1, y + h - 1, BLACK);
@@ -689,7 +725,7 @@ public final class PanelController {
 	}
 
 	/** Slot 18x18 bergaya vanilla; (itemX, itemY) = posisi item 16x16, bingkainya digambar mengelilinginya. */
-	private static void drawSlotFrame(DrawContext context, int itemX, int itemY) {
+	private static void drawSlotFrame(GuiGraphicsExtractor context, int itemX, int itemY) {
 		int x = itemX - 1;
 		int y = itemY - 1;
 		context.fill(x, y, x + 18, y + 18, TRACK_DARK);
@@ -703,18 +739,18 @@ public final class PanelController {
 	 * Tombol kecil di sisi GUI (atau di sisi panel bila terbuka) untuk membuka / menutup panel backpack. Sisi yang menempel ke
 	 * GUI / panel lurus; sisi luarnya membulat (selalu di kiri).
 	 */
-	private class ToggleTab extends PressableWidget {
+	private class ToggleTab extends AbstractButton {
 		ToggleTab() {
-			super(0, 0, TAB_SIZE, TAB_SIZE, Text.translatable("gui.workshop_utilities.panel.backpack"));
+			super(0, 0, TAB_SIZE, TAB_SIZE, Component.translatable("gui.workshop_utilities.panel.backpack"));
 		}
 
 		@Override
-		public void onPress() {
+		public void onPress(InputWithModifiers input) {
 			togglePanel();
 		}
 
 		@Override
-		public void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
+		protected void extractContents(GuiGraphicsExtractor context) {
 			int x = this.getX();
 			int y = this.getY();
 			int w = this.getWidth();
@@ -736,15 +772,12 @@ public final class PanelController {
 				context.fill(x + 1, y + 1, x + 2, y + h - 1, WHITE);
 				context.fill(x + 2, y + h - 2, x + w, y + h - 1, SHADOW);
 			}
-			RenderSystem.enableBlend();
-			RenderSystem.defaultBlendFunc();
-			context.drawTexture(BACKPACK_ICON, x + 1, y + 2, 0.0F, 0.0F, 16, 16, 16, 16);
-			RenderSystem.disableBlend();
+			context.blit(GuiPipeline.TEXTURED, BACKPACK_ICON, x + 1, y + 2, 0.0F, 0.0F, 16, 16, 16, 16);
 		}
 
 		@Override
-		protected void appendClickableNarrations(NarrationMessageBuilder builder) {
-			this.appendDefaultNarrations(builder);
+		protected void updateWidgetNarration(NarrationElementOutput builder) {
+			this.defaultButtonNarrationText(builder);
 		}
 	}
 }

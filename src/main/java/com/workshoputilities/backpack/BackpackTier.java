@@ -1,8 +1,8 @@
 package com.workshoputilities.backpack;
 
-import net.minecraft.item.Item;
-import net.minecraft.item.Items;
-import net.minecraft.util.Rarity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.Rarity;
 
 /**
  * Lima tier Backpack. Semua fungsinya sama (menyimpan barang), hanya jumlah slot yang berbeda.

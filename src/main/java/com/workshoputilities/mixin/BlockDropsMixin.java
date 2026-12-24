@@ -1,13 +1,14 @@
 package com.workshoputilities.mixin;
 
 import com.workshoputilities.AutoSmelt;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.entity.Entity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemInstance;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.core.BlockPos;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -21,12 +22,15 @@ import java.util.List;
  */
 @Mixin(Block.class)
 public abstract class BlockDropsMixin {
-	@Inject(method = "getDroppedStacks(Lnet/minecraft/block/BlockState;Lnet/minecraft/server/world/ServerWorld;"
-			+ "Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/block/entity/BlockEntity;"
-			+ "Lnet/minecraft/entity/Entity;Lnet/minecraft/item/ItemStack;)Ljava/util/List;",
+	@Inject(method = "getDrops(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/server/level/ServerLevel;"
+			+ "Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/entity/BlockEntity;"
+			+ "Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/item/ItemInstance;)Ljava/util/List;",
 			at = @At("RETURN"), cancellable = true)
-	private static void workshop_utilities$autoSmelt(BlockState state, ServerWorld world, BlockPos pos,
-			BlockEntity blockEntity, Entity entity, ItemStack tool, CallbackInfoReturnable<List<ItemStack>> cir) {
-		cir.setReturnValue(AutoSmelt.apply(world, state, tool, cir.getReturnValue()));
+	private static void workshop_utilities$autoSmelt(BlockState state, ServerLevel world, BlockPos pos,
+			BlockEntity blockEntity, Entity entity, ItemInstance tool, CallbackInfoReturnable<List<ItemStack>> cir) {
+		// Sejak 26.1 parameter tool bertipe ItemInstance; hanya ItemStack asli yang relevan untuk enchantment Auto Smelt.
+		if (tool instanceof ItemStack stack) {
+			cir.setReturnValue(AutoSmelt.apply(world, state, stack, cir.getReturnValue()));
+		}
 	}
 }

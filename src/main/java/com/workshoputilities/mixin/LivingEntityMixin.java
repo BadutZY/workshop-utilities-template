@@ -5,11 +5,13 @@ import com.workshoputilities.ThunderSlash;
 import com.workshoputilities.UnlimitedScope;
 import com.workshoputilities.elytra.ElytraContext;
 import com.workshoputilities.elytra.ElytraSlotHolder;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.damage.DamageSource;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -31,7 +33,7 @@ public abstract class LivingEntityMixin {
 	private void workshop_utilities$frozenWard(CallbackInfoReturnable<Boolean> cir) {
 		LivingEntity self = (LivingEntity) (Object) this;
 		for (EquipmentSlot slot : ARMOR_SLOTS) {
-			if (ModEnchantments.hasFrozenWard(self.getEquippedStack(slot))) {
+			if (ModEnchantments.hasFrozenWard(self.getItemBySlot(slot))) {
 				cir.setReturnValue(false);
 				return;
 			}
@@ -39,8 +41,9 @@ public abstract class LivingEntityMixin {
 	}
 
 	/** Thunder Slash: dipanggil setiap kali makhluk ini benar-benar menerima damage (damage() mengembalikan true). */
-	@Inject(method = "damage", at = @At("RETURN"))
-	private void workshop_utilities$thunderSlash(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
+	@Inject(method = "hurtServer", at = @At("RETURN"))
+	private void workshop_utilities$thunderSlash(ServerLevel world, DamageSource source, float amount,
+			CallbackInfoReturnable<Boolean> cir) {
 		if (cir.getReturnValueZ()) {
 			ThunderSlash.onHit((LivingEntity) (Object) this, source);
 		}
@@ -50,10 +53,10 @@ public abstract class LivingEntityMixin {
 	 * Water Breathing: helmet ber-Water Breathing membuat pemakai dianggap bisa bernapas di air (seperti Drowned/ikan),
 	 * jadi oksigen tidak berkurang dan malah terisi lagi. Tanpa status effect, jadi tidak ada ikon di layar.
 	 */
-	@Inject(method = "canBreatheInWater", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "canBreatheUnderwater", at = @At("HEAD"), cancellable = true)
 	private void workshop_utilities$waterBreathing(CallbackInfoReturnable<Boolean> cir) {
 		LivingEntity self = (LivingEntity) (Object) this;
-		if (ModEnchantments.hasWaterBreathing(self.getEquippedStack(EquipmentSlot.HEAD))) {
+		if (ModEnchantments.hasWaterBreathing(self.getItemBySlot(EquipmentSlot.HEAD))) {
 			cir.setReturnValue(true);
 		}
 	}
@@ -63,19 +66,19 @@ public abstract class LivingEntityMixin {
 	 * Dolphin's Grace. Vanilla sudah mengalikan kecepatan dengan redaman itu, jadi cukup dikalikan rasio selisihnya.
 	 */
 	@Inject(method = "travel", at = @At("TAIL"))
-	private void workshop_utilities$swimFast(Vec3d movementInput, CallbackInfo ci) {
+	private void workshop_utilities$swimFast(Vec3 movementInput, CallbackInfo ci) {
 		LivingEntity self = (LivingEntity) (Object) this;
-		if (!self.isTouchingWater() || self.hasVehicle()
-				|| !ModEnchantments.hasSwimFast(self.getEquippedStack(EquipmentSlot.CHEST))) {
+		if (!self.isInWater() || self.isPassenger()
+				|| !ModEnchantments.hasSwimFast(self.getItemBySlot(EquipmentSlot.CHEST))) {
 			return;
 		}
-		if (self instanceof PlayerEntity player && player.getAbilities().flying) {
+		if (self instanceof Player player && player.getAbilities().flying) {
 			return;
 		}
 		double vanillaDrag = self.isSprinting() ? 0.9 : 0.8;
 		double ratio = 0.96 / vanillaDrag;
-		Vec3d v = self.getVelocity();
-		self.setVelocity(v.x * ratio, self.isSwimming() ? v.y * ratio : v.y, v.z * ratio);
+		Vec3 v = self.getDeltaMovement();
+		self.setDeltaMovement(v.x * ratio, self.isSwimming() ? v.y * ratio : v.y, v.z * ratio);
 	}
 
 	/**
@@ -85,9 +88,9 @@ public abstract class LivingEntityMixin {
 	@Inject(method = "baseTick", at = @At("TAIL"))
 	private void workshop_utilities$refillAir(CallbackInfo ci) {
 		LivingEntity self = (LivingEntity) (Object) this;
-		if (self.getAir() < self.getMaxAir()
-				&& ModEnchantments.hasWaterBreathing(self.getEquippedStack(EquipmentSlot.HEAD))) {
-			self.setAir(self.getMaxAir());
+		if (self.getAirSupply() < self.getMaxAirSupply()
+				&& ModEnchantments.hasWaterBreathing(self.getItemBySlot(EquipmentSlot.HEAD))) {
+			self.setAirSupply(self.getMaxAirSupply());
 		}
 	}
 
@@ -95,12 +98,12 @@ public abstract class LivingEntityMixin {
 	 * Unlimited: totem dikonsumsi di tryUseTotem (saat damage fatal), bukan lewat use() sehingga tidak ikut scope
 	 * pemakaian. Dibungkus di sini supaya totem ber-Unlimited tidak berkurang saat menyelamatkan pemakainya.
 	 */
-	@Inject(method = "tryUseTotem", at = @At("HEAD"))
+	@Inject(method = {"checkTotemDeathProtection", "tryUseDeathProtector"}, at = @At("HEAD"))
 	private void workshop_utilities$totemEnter(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
 		UnlimitedScope.enter();
 	}
 
-	@Inject(method = "tryUseTotem", at = @At("RETURN"))
+	@Inject(method = {"checkTotemDeathProtection", "tryUseDeathProtector"}, at = @At("RETURN"))
 	private void workshop_utilities$totemExit(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
 		UnlimitedScope.exit();
 	}
@@ -109,17 +112,32 @@ public abstract class LivingEntityMixin {
 	 * Elytra Slot: tickFallFlying mengecek dan men-damage elytra di slot dada. Dibungkus supaya Elytra di slot khusus
 	 * ikut terpakai; sesudahnya, perubahan durability disinkronkan ke client.
 	 */
-	@Inject(method = "tickFallFlying", at = @At("HEAD"))
+	@Inject(method = {"updateFallFlying"}, at = @At("HEAD"))
 	private void workshop_utilities$glideEnter(CallbackInfo ci) {
 		ElytraContext.enterGlide();
 	}
 
-	@Inject(method = "tickFallFlying", at = @At("RETURN"))
+	@Inject(method = {"updateFallFlying"}, at = @At("RETURN"))
 	private void workshop_utilities$glideExit(CallbackInfo ci) {
 		ElytraContext.exitGlide();
 		LivingEntity self = (LivingEntity) (Object) this;
-		if (self instanceof PlayerEntity player && !player.getWorld().isClient) {
+		if (self instanceof Player player && !player.level().isClientSide()) {
 			ElytraSlotHolder.of(player).workshop_utilities$syncElytraSlot();
+		}
+	}
+
+	/**
+	 * Elytra Slot: sejak 1.21.5 getEquippedStack milik pemain tidak lagi pasti di-override di Player (equipment ada
+	 * di EntityEquipment), jadi hook "slot dada melihat Elytra khusus" dipasang juga di sini, khusus untuk Player.
+	 */
+	@Inject(method = "getItemBySlot", at = @At("RETURN"), cancellable = true, require = 0)
+	private void workshop_utilities$elytraSlotAsChest(EquipmentSlot slot, CallbackInfoReturnable<ItemStack> cir) {
+		if (slot != EquipmentSlot.CHEST || !((Object) this instanceof Player player)) {
+			return;
+		}
+		ItemStack replaced = ElytraContext.resolveChest(player, cir.getReturnValue());
+		if (replaced != cir.getReturnValue()) {
+			cir.setReturnValue(replaced);
 		}
 	}
 }
